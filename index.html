@@ -1688,8 +1688,8 @@ async function makePdf(){
 }
 /* 黑白灰階 PNG：文字表單檔案小很多（約為彩色 JPEG 的 1/10）
    bits=4：16 階灰，字的邊緣平滑；bits=2：4 階灰；bits=1：純黑白（最小） */
-const PDF_MAX=6*1024*1024;  /* PWA 直接用 Drive API 上傳，沒有 0.7 MB 限制 */
-const PDF_SCALE=3;              /* 約 300 dpi */
+const PDF_MAX=15*1024*1024;  /* PWA 直接用 Drive API 上傳，沒有 0.7 MB 限制 */
+const PDF_SCALE=4;              /* 約 400 dpi */
 const CANVAS_MAX=16000000;      /* iPad Safari 單一 canvas 像素上限約 1677 萬 */
 const BW_OK=typeof CompressionStream==='function';
 const CRC_T=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xedb88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
