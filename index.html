@@ -1671,9 +1671,8 @@ async function makePdf(){
   document.body.classList.add('pdfmode');
   await nextFrame();
   try{
-    /* 先用原解析度；超過 Google Drive 可上傳的大小就降解析度重做 */
-    let blob=await renderPdf(2,'');
-    if(blob.size>PDF_MAX&&BW_OK) blob=await renderPdf(1.5,'（壓縮中）');
+    /* 約 300 dpi 灰階；整份超過可上傳的大小時，encodePage 會逐頁降階 */
+    const blob=await renderPdf(PDF_SCALE,'');
     document.body.classList.remove('pdfmode');
     const name=fileName()+'.pdf';
     if(toCloud){await storePdf(blob,name,plan);busy('');}
@@ -1687,21 +1686,61 @@ async function makePdf(){
     document.querySelectorAll('#formC input[data-k]').forEach(fitInput);
   }
 }
-/* 黑白 1-bit PNG：文字表單檔案小很多（約為彩色 JPEG 的 1/10） */
-const PDF_MAX=700*1024;
+/* 黑白灰階 PNG：文字表單檔案小很多（約為彩色 JPEG 的 1/10）
+   bits=4：16 階灰，字的邊緣平滑；bits=2：4 階灰；bits=1：純黑白（最小） */
+const PDF_MAX=6*1024*1024;  /* PWA 直接用 Drive API 上傳，沒有 0.7 MB 限制 */
+const PDF_SCALE=3;              /* 約 300 dpi */
+const CANVAS_MAX=16000000;      /* iPad Safari 單一 canvas 像素上限約 1677 萬 */
 const BW_OK=typeof CompressionStream==='function';
 const CRC_T=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xedb88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
 function crc32(b){let c=0xffffffff;for(let i=0;i<b.length;i++)c=CRC_T[(c^b[i])&255]^(c>>>8);return (c^0xffffffff)>>>0;}
 function pngChunk(type,data){const o=new Uint8Array(12+data.length),dv=new DataView(o.buffer);dv.setUint32(0,data.length);for(let i=0;i<4;i++)o[4+i]=type.charCodeAt(i);o.set(data,8);dv.setUint32(8+data.length,crc32(o.subarray(4,8+data.length)));return o;}
-async function bwPng(cv){
-  const w=cv.width,h=cv.height,a=cv.getContext('2d').getImageData(0,0,w,h).data,rb=Math.ceil(w/8);
+/* 灰階對照：稍微加深（淺灰的筆畫邊緣變清楚、底色保持全白） */
+const GRAY_LUT=(()=>{const t=new Uint8Array(256);for(let i=0;i<256;i++)t[i]=Math.round(255*Math.min(1,Math.max(0,(i/255-0.12)/0.78)));return t;})();
+function grayOf(cv){
+  const w=cv.width,h=cv.height,a=cv.getContext('2d').getImageData(0,0,w,h).data,g=new Uint8Array(w*h);
+  for(let p=0,i=0;p<g.length;p++,i+=4) g[p]=GRAY_LUT[(a[i]*299+a[i+1]*587+a[i+2]*114)/1000|0];
+  return {w,h,g};
+}
+/* 把灰階圖縮成 1/f（f 可為小數，用面積平均），檔案太大時退階用 */
+function shrinkGray(src,f){
+  const w=Math.max(1,Math.round(src.w/f)),h=Math.max(1,Math.round(src.h/f)),g=new Uint8Array(w*h);
+  const cv=document.createElement('canvas');cv.width=src.w;cv.height=src.h;
+  const id=cv.getContext('2d').createImageData(src.w,src.h);
+  for(let p=0,i=0;p<src.g.length;p++,i+=4){id.data[i]=id.data[i+1]=id.data[i+2]=src.g[p];id.data[i+3]=255;}
+  cv.getContext('2d').putImageData(id,0,0);
+  const c2=document.createElement('canvas');c2.width=w;c2.height=h;
+  const x=c2.getContext('2d');x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';x.drawImage(cv,0,0,w,h);
+  const d=x.getImageData(0,0,w,h).data;for(let p=0;p<g.length;p++) g[p]=d[p*4];
+  cv.width=cv.height=c2.width=c2.height=0;
+  return {w,h,g};
+}
+async function grayPng(img,bits){
+  const {w,h,g}=img,ppb=8/bits,rb=Math.ceil(w/ppb),mx=(1<<bits)-1;
   const raw=new Uint8Array((rb+1)*h);
-  for(let y=0;y<h;y++){const o=y*(rb+1)+1;for(let x=0;x<w;x++){const i=(y*w+x)*4;if(a[i]*299+a[i+1]*587+a[i+2]*114>=170000) raw[o+(x>>3)]|=0x80>>(x&7);}}
+  if(bits===1){
+    for(let y=0;y<h;y++){const o=y*(rb+1)+1,r=y*w;for(let x=0;x<w;x++) if(g[r+x]>=179) raw[o+(x>>3)]|=0x80>>(x&7);}
+  }else{
+    for(let y=0;y<h;y++){const o=y*(rb+1)+1,r=y*w;for(let x=0;x<w;x++){const v=(g[r+x]*mx+127)/255|0;if(v) raw[o+(x/ppb|0)]|=v<<(8-bits*(x%ppb+1));}}
+  }
   const z=new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
-  const ih=new Uint8Array(13),dv=new DataView(ih.buffer);dv.setUint32(0,w);dv.setUint32(4,h);ih[8]=1;ih[9]=0;
+  const ih=new Uint8Array(13),dv=new DataView(ih.buffer);dv.setUint32(0,w);dv.setUint32(4,h);ih[8]=bits;ih[9]=0;
   const parts=[new Uint8Array([137,80,78,71,13,10,26,10]),pngChunk('IHDR',ih),pngChunk('IDAT',z),pngChunk('IEND',new Uint8Array(0))];
   const out=new Uint8Array(parts.reduce((s,p)=>s+p.length,0));let off=0;for(const p of parts){out.set(p,off);off+=p.length;}
   return out;
+}
+/* 依檔案大小預算挑畫質：先試 16 階灰（約 300 dpi），太大就依序降到 4 階灰、純黑白、降解析度 */
+async function encodePage(cv,scale,budget,room){
+  const full=grayOf(cv);
+  let png;
+  for(const bits of [4,2,1]){png=await grayPng(full,bits);if(png.length<=budget) return png;}
+  for(const s of [2,1.5]){
+    if(s>=scale) continue;
+    png=await grayPng(shrinkGray(full,scale/s),1);
+    /* 約 200 dpi 黑白：只要不會擠掉後面各頁的最低需求，就算略超過平均也採用，避免個別頁面畫質特別差 */
+    if(png.length<=budget||(s===2&&png.length<=room)) return png;
+  }
+  return png;
 }
 /* 把一個 .page 調成剛好一張 A4：
    內容不足 → 把可書寫的空白欄（更正說明、現場查核重點、其他建議）往下延伸到頁尾，同原檔；
@@ -1758,17 +1797,22 @@ function fitPage(pg){
   }
   return {undo:()=>{overlays.forEach(o=>o.remove());pin.style.transform='';undo();},split};
 }
-async function renderPdf(scale,note){
+async function renderPdf(maxScale,note){
     const pdf=new window.jspdf.jsPDF({unit:'mm',format:'a4',orientation:'portrait',compress:true});
     const M=10,PW=210-2*M,PH=297-2*M;
     const pages=activePages();
-    let first=true;
+    let first=true,used=0,left=pages.length;
+    /* 每頁可用的大小＝剩下的預算平均分給剩下的頁（前面省下來的留給後面） */
+    const budget=()=>Math.max(8000,(PDF_MAX-20000-used)/Math.max(1,left));
+    const room=()=>PDF_MAX-20000-used-22000*Math.max(0,left-1);
+    const addPng=async(c,scale,h)=>{const png=await encodePage(c,scale,budget(),room());used+=png.length;pdf.addImage(png,'PNG',M,M,PW,h,undefined,'NONE');};
     for(let i=0;i<pages.length;i++){
       busy(`正在產生 PDF${note}… ${i+1} / ${pages.length}`);
       await nextFrame();
       const pg=pages[i];
       const fit=fitPage(pg);
       await nextFrame();
+      const scale=Math.min(maxScale,Math.sqrt(CANVAS_MAX/Math.max(1,pg.offsetWidth*pg.offsetHeight)));
       let cv,cands=[],total=0;
       try{
         cv=await window.html2canvas(pg,{scale,backgroundColor:'#ffffff',logging:false,scrollX:-window.scrollX,scrollY:-window.scrollY});
@@ -1783,8 +1827,9 @@ async function renderPdf(scale,note){
         /* 一個 .page 剛好一張 A4 */
         if(!first) pdf.addPage();
         first=false;
-        if(BW_OK) pdf.addImage(await bwPng(cv),'PNG',M,M,PW,PH,undefined,'NONE');
+        if(BW_OK) await addPng(cv,scale,PH);
         else pdf.addImage(cv.toDataURL('image/jpeg',0.9),'JPEG',M,M,PW,PH);
+        left--;cv.width=cv.height=0;
         continue;
       }
       /* 內容太多（縮到 70% 仍放不下）：退回在表格列之間分頁 */
@@ -1801,10 +1846,12 @@ async function renderPdf(scale,note){
         pc.drawImage(cv,0,sy,cv.width,sh,0,0,cv.width,sh);
         if(!first) pdf.addPage();
         first=false;
-        if(BW_OK) pdf.addImage(await bwPng(part),'PNG',M,M,PW,sh/scale/pxPerMm,undefined,'NONE');
+        if(BW_OK) await addPng(part,scale,sh/scale/pxPerMm);
         else pdf.addImage(part.toDataURL('image/jpeg',0.9),'JPEG',M,M,PW,sh/scale/pxPerMm);
+        part.width=part.height=0;
         y=end;
       }
+      left--;cv.width=cv.height=0;
     }
     return pdf.output('blob');
 }
