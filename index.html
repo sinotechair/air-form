@@ -1,0 +1,1846 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="現場查核">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#1d2733">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<title>固定污染源空污費現場查核作業記錄表</title>
+<!-- 列印外觀：黑白公文表格，A4 版面。-->
+<!-- PDF 以 html2canvas + jsPDF 在頁面內產生。-->
+<!-- 介面：深色工具列 + 白色紙張頁面。-->
+<!-- 字體：細明體／標楷體系統字。-->
+<!-- 版面：單欄、每張分析表一頁。-->
+<style>
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:#e6e9ed;color:#000;font-family:"Times New Roman","PMingLiU","新細明體","Songti TC","Noto Serif TC",serif;font-size:15px;line-height:1.45}
+[hidden]{display:none!important}
+
+/* 工具列 */
+.toolbar{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px;background:#1d2733;color:#fff;font-family:-apple-system,"PingFang TC","Microsoft JhengHei",system-ui,sans-serif}
+.toolbar .ttl{font-weight:600;margin-right:auto;font-size:15px;min-width:0}
+.toolbar .st{font-size:12px;opacity:.7;margin-right:6px}
+.toolbar button{font:inherit;font-size:15px;border:0;border-radius:8px;padding:9px 14px;background:#fff;color:#1d2733;cursor:pointer}
+.toolbar button.primary{background:#3b82f6;color:#fff}
+.toolbar button.warn{background:#f3d6d6;color:#7a1d1d}
+
+/* 頁面 */
+.page{width:min(100% - 20px,860px);aspect-ratio:210/297;margin:18px auto;background:#fff;padding:26px 30px 32px;box-shadow:0 2px 10px rgba(0,0,0,.15)}
+.ver{text-align:right;color:#888;font-family:Arial,sans-serif;font-size:12px;margin-bottom:6px}
+h1{font-family:"DFKai-SB","BiauKai","標楷體","Kaiti TC",serif;text-align:center;font-size:28px;margin:18px 0 22px;letter-spacing:2px}
+h2.tt{text-align:center;font-size:19px;margin:4px 0 10px;font-weight:normal;letter-spacing:1px}
+h3.st{font-size:15px;font-weight:normal;margin:14px 0 5px}
+.pre{margin:4px 0 10px 6px}
+.pre div{margin:3px 0}
+
+/* 勾選框 */
+.ck{display:inline-flex;align-items:center;gap:3px;cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+.ck .box{display:inline-block;width:16px;height:16px;border:1.3px solid #000;position:relative;flex:none;background:#fff}
+.ck.on .box::after{content:"";position:absolute;left:4px;top:0;width:5px;height:10px;border:solid #000;border-width:0 2.4px 2.4px 0;transform:rotate(45deg)}
+.ck.x .box::before,.ck.x .box::after{content:"";position:absolute;left:50%;top:50%;width:118%;height:2.2px;margin:-1.1px 0 0 -59%;background:#000;transform:rotate(45deg)}
+.ck.x .box::after{transform:rotate(-45deg)}
+@media screen and (pointer:coarse){
+  .ck .box{width:21px;height:21px}
+  .ck.on .box::after{left:6px;top:1px;width:6px;height:13px}
+}
+@media screen{.ck:hover .box{border-color:#3b82f6}}
+
+/* 表格 */
+table.g{width:100%;border-collapse:collapse;table-layout:fixed;font-size:14px}
+table.g td,table.g th{border:1px solid #000;padding:4px 5px;vertical-align:middle;font-weight:normal}
+table.g th{text-align:center}
+.tap{cursor:pointer;text-align:center;-webkit-tap-highlight-color:transparent}
+table.g td.tap{padding-left:1px;padding-right:1px}
+/* 欄寬：畫面用（勾選欄留足觸控勾選框的寬度） */
+table.t1 .w0{width:5.5%}table.t1 .w1{width:3.5%}table.t1 .w2{width:27.5%}table.t1 .w3{width:24.5%}
+table.t1 .w4{width:5%}table.t1 .w5{width:5%}table.t1 .w6{width:6.5%}table.t1 .w7{width:22.5%}
+table.t2 .w0{width:5.5%}table.t2 .w1{width:6.7%}table.t2 .w2{width:20%}table.t2 .w3{width:30.3%}
+table.t2 .w4{width:5.7%}table.t2 .w5{width:5.7%}table.t2 .w6{width:6.5%}table.t2 .w7{width:19.6%}
+.c-n{text-align:center}
+.c-g{text-align:center;font-weight:bold}
+.t2 .c-ct{font-weight:bold}
+.c-f .fl{padding-left:1.1em;text-indent:-1.1em}
+.c-f .fl.nb{padding-left:0;text-indent:0}
+.c-note{vertical-align:top!important;cursor:text}
+.ctr{text-align:center}
+.nh{margin-bottom:4px}
+table.foot{margin-top:-1px}
+.memo{font-size:13px}
+
+/* 文字輸入 */
+.ed{min-height:4em;outline:none;white-space:pre-wrap;word-break:break-word;cursor:text;line-height:1.5}
+.ed:focus{background:#f2f7ff}
+.ed.tall{min-height:180px}
+.ed.xtall{min-height:420px}
+.ed.lined{min-height:22em;line-height:2em;background-image:repeating-linear-gradient(to bottom,transparent 0,transparent calc(2em - 1px),#000 calc(2em - 1px),#000 2em);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+input.f{border:0;border-bottom:1px solid #000;border-radius:0;font:inherit;font-size:max(16px,1em);flex:1;min-width:0;padding:1px 4px;background:transparent;outline:none;color:#000}
+input.f:focus,input.inl:focus{background:#eef4ff}
+input.f.sm{flex:none;width:3.2em;text-align:center}
+input.inl{border:0;border-bottom:1px solid #000;border-radius:0;font:inherit;width:5em;background:transparent;outline:none}
+
+/* 第一頁 */
+.info{border:1px solid #000;padding:6px 12px}
+.ir{display:flex;gap:6px;align-items:flex-end;margin:12px 0;font-size:19px}
+.ir .lb{white-space:nowrap}
+.ir .half{display:flex;flex:1;align-items:flex-end;min-width:0}
+.ir .half+.half{margin-left:20px}
+.ir.short input.f{flex:none;width:40%}
+.p1t{margin-top:70px}
+.p1t td{font-size:16px}
+.p1t .sel div{margin:9px 2px}
+.p1t .sum div{margin:14px 4px}
+.sigc{padding:0!important;height:200px}
+.sig{position:relative;height:200px}
+.sig canvas{width:100%;height:100%;display:block;touch-action:none;cursor:crosshair;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.sig img{display:none;position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.sig .hint{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#bbb;pointer-events:none;font-family:-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;font-size:13px}
+.sig.has .hint{display:none}
+.sig .clr{position:absolute;right:5px;bottom:5px;font-size:12px;padding:4px 10px;border:1px solid #bbb;border-radius:6px;background:#fff;cursor:pointer}
+
+/* 表單切換 */
+.formsel{font:inherit;font-weight:600;font-size:15px;color:#fff;background:#2c3a4a;border:1px solid #46566a;border-radius:8px;padding:7px 30px 7px 10px;max-width:100%;cursor:pointer;
+  -webkit-appearance:none;appearance:none;background-image:linear-gradient(45deg,transparent 50%,#fff 50%),linear-gradient(135deg,#fff 50%,transparent 50%);background-position:calc(100% - 15px) 52%,calc(100% - 10px) 52%;background-size:5px 5px;background-repeat:no-repeat}
+.formsel option{color:#000;background:#fff}
+
+/* 表單 B（排放量申報現場查核紀錄表 CM109V2） */
+/* 尺寸依原檔（排放量查核記錄表.pdf）量測：A4 內容區 760px 寬，1pt ≈ 1.411px */
+.fm-b .page{font-family:"DFKai-SB","BiauKai","標楷體","Kaiti TC","STKaiti",serif}
+body.pdfmode .fm-b .ver{font-size:14px;margin:0 37px 0 0;padding-top:20px}
+/* 第 1 頁：基本資料框 y134–302pt、標題 24pt、總結表 y548–707pt */
+.m-info{width:88.7%;margin:109px auto 0;box-sizing:border-box;height:237px;padding:6px 3.7% 0 3.3%;border:1.5px solid #000}
+.m-info .ir{height:43.4px;margin:0;font-size:22.6px;align-items:flex-end;gap:0}
+.m-info input.f{font-size:20px}
+.m-info input.f.sm{flex:none;width:68px}
+.m-info .ir.short input.f{flex:none;width:237px}
+.m-info .half{flex:0 0 54.6%}
+.m-info .half+.half{margin-left:0;flex:1}
+h1.m-title{font-weight:normal;font-size:33.9px;line-height:52px;letter-spacing:0;margin:101px 0 142px}
+table.m-sum{width:88.4%;margin:0 auto}
+table.m-sum td{font-size:19.8px}
+table.m-sum tr:first-child td{height:41px;padding:2px 4px}
+table.m-sum .sum{vertical-align:top;padding:24px 10px 0}
+table.m-sum .sum div{height:45px;margin:0;display:flex;align-items:center}
+table.m-sum .sigc,table.m-sum .sig{height:176px}
+/* 第 2 頁：標題 16pt 粗體、表格 x48–547pt 粗外框、每列 22.6pt、說明欄 22 條線 */
+.fm-b h2.m-h,body.pdfmode .fm-b h2.m-h{font-weight:bold;font-size:22.6px;line-height:30px;margin:14px 0 34px;letter-spacing:0}
+table.m-t2{width:92.6%;margin:0 auto;border:5px solid #000;font-size:16.9px;line-height:1.2}
+table.m-t2 td,table.m-t2 th{padding:0 4px;height:31.8px;box-sizing:border-box}
+table.m-t2 thead th{height:33px}
+table.m-t2 td.c-note{padding:0;height:auto}
+.fm-b table.m-t2 .ed.lined{min-height:701.8px;line-height:31.9px;padding:0 6px;
+  background-image:repeating-linear-gradient(to bottom,transparent 0,transparent 30.9px,#000 30.9px,#000 31.9px)}
+body.pdfmode .fm-b table.m-t2 .ed.lined{background-image:none}
+body.pdfmode table.m-sum td.sum{vertical-align:top;padding:24px 10px 0}
+body.pdfmode table.m-sum tr:first-child td{height:46px}
+.m-sum .sum .ck{gap:8px}
+.m-note{font-size:14px;margin:4px 0 0 5.3%}
+
+/* 表單 C（揮發性有機物自廠係數現場審查記錄表）：尺寸依原檔（自廠係數查核表單.pdf）量測，1pt ≈ 1.411px；
+   規則一律以 #formC 開頭，才蓋得過 pdfmode 的通用表格樣式 */
+#formC .page{font-family:"DFKai-SB","BiauKai","標楷體","Kaiti TC","STKaiti",serif}
+#formC .c-top{padding-top:111px}
+#formC input.f{font-size:20px;padding:0 2px;text-align:center;flex:none}
+#formC input.f.fill{flex:1;text-align:left;border-bottom:0}
+#formC .c-ir{display:flex;align-items:flex-end;white-space:nowrap}
+/* 第 1 頁：基本資料框（雙線外框，5 列各 36.5pt）、標題 22pt 粗體、總結表（雙線外框） */
+#formC table.c-info{width:85.8%;margin:0 auto;border-collapse:collapse;border:3px double #000;font-size:22.6px;line-height:1.2}
+#formC table.c-info td{height:52.2px;padding:0 6px 0 8px;border-top:1px solid #000;vertical-align:middle}
+#formC table.c-info input.u{width:67.5px}
+#formC table.c-info input.u.doc{width:116px}
+#formC table.c-info input.u.mn{width:56px}
+#formC .gap1{display:inline-block;width:22.6px}
+#formC .gap2{display:inline-block;width:67.8px}
+#formC h1.c-title{font-weight:bold;font-size:31px;line-height:50.8px;letter-spacing:0;margin:50.8px 0 50.7px;text-align:center}
+#formC table.c-sum{width:90.8%;margin:0 auto;border:3px double #000}
+#formC table.c-sum td{font-size:19.75px;line-height:28.2px;padding:0 2px;text-align:center}
+#formC table.c-sum tr.h td{height:84.7px}
+#formC table.c-sum td.sh{text-align:left;padding-left:2px}
+#formC table.c-sum td.sum{vertical-align:top;text-align:left;padding:4px 0 0 2px;font-size:16.9px}
+#formC table.c-sum td.sum div{height:33.9px;display:flex;align-items:center}
+#formC table.c-sum td.sum .ck{gap:2px}
+#formC .sigc,#formC .sig{height:144px}
+/* 第 2 頁：確認表（標題 14pt、表格單線、欄寬依原檔 6 欄格線合併） */
+#formC h2.c-h{font-weight:normal;font-size:19.75px;line-height:24px;padding-top:99px;margin:0 0 13px;letter-spacing:0;text-align:center}
+#formC table.c-p2{width:85.7%;margin:0 auto;font-size:19.75px;line-height:1.3}
+#formC table.c-p2 td{padding:0 7px;text-align:left;vertical-align:middle}
+#formC table.c-p2 input.f{font-size:19px;padding:0 2px;border-bottom:0}
+#formC table.c-p2 .c-ir{height:28px;line-height:28px;align-items:center}
+body.pdfmode #formC table.c-p2 input.f.fill{padding-top:4px}
+/* html2canvas 在這張表裡畫不出 input 的底線，改由外層 span 畫 */
+#formC table.c-p2 .ul{display:inline-flex;border-bottom:1px solid #000;line-height:1}
+#formC table.c-p2 tr.r-h1 td{height:28.4px}
+#formC table.c-p2 tr.r-b td{height:32.5px}
+#formC table.c-p2 tr.r-h2 td{height:33.9px}
+#formC table.c-p2 tr.r-h4 td{height:28.2px}
+#formC table.c-p2 td.big{height:135.5px;padding:0;vertical-align:top}
+#formC table.c-p2 .ed.c-box{min-height:135.5px;padding:4px 7px;line-height:1.5}
+#formC table.c-p2 tr.r-3 td{height:56.4px;line-height:28.2px}
+#formC table.c-p2 input.u.ef{width:227px}
+#formC table.c-p2 tr.r-ih td{height:56.4px;font-size:18.3px;line-height:26.6px;vertical-align:top;padding-top:4px}
+#formC table.c-p2 tr.r-ih td.ctr{text-align:center;vertical-align:middle;padding-top:0}
+#formC table.c-p2 tr.r-it td{height:60px;vertical-align:top;padding-top:4px}
+#formC table.c-p2 tr.r-it td.doc{font-size:18.3px;line-height:28px;padding-top:2px}
+#formC table.c-p2 input.u.it{width:73.5px;font-size:17px}
+#formC table.c-p2 tr.r-it td.c-note{padding:0}
+#formC table.c-p2 .ed.c-rev{min-height:60px;padding:4px 7px;line-height:1.5}
+.tag.fs{background:#dcf5e3;color:#166534}
+
+/* 第二頁 */
+.p2sel{margin:0 0 4px;font-size:14px}
+.p2sel .ck{margin-right:10px}
+.vt{line-height:1.3}
+.errs{margin-top:10px;font-size:14px;line-height:2}
+.errs .ck{margin-right:8px}
+.selhint{width:min(100% - 20px,860px);margin:10px auto 30px;padding:14px;border:2px dashed #9aa5b1;border-radius:10px;text-align:center;color:#56616d;font-family:-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif}
+
+/* 雲端資料面板 */
+.cloud{width:min(100% - 20px,1100px);margin:14px auto 0;font-family:-apple-system,"PingFang TC","Microsoft JhengHei",system-ui,sans-serif;font-size:15px}
+.cloud summary{cursor:pointer;display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;padding:10px 14px;background:#fff;border-radius:10px;box-shadow:0 1px 4px rgba(0,0,0,.12);list-style:none}
+.cloud summary::-webkit-details-marker{display:none}
+.cloud summary::before{content:"▸";color:#56616d}
+.cloud[open] summary::before{content:"▾"}
+.cloud .sm-t{font-weight:600}
+.cloud .cur{color:#56616d;font-size:14px}
+.cloud .cur.dirty{color:#b45309}
+.cgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:12px;margin-top:10px}
+.card{background:#fff;border-radius:10px;box-shadow:0 1px 4px rgba(0,0,0,.12);padding:12px 14px;min-width:0}
+.ch{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;margin-bottom:8px}
+.ch h3{margin:0;font-size:17px}
+.ch .sub{color:#6b7682;font-size:13px}
+.srch,.pl input{width:100%;font:inherit;font-size:16px;padding:8px 10px;border:1px solid #c9d0d8;border-radius:8px;background:#fff;color:#000}
+.pl{display:block;margin-bottom:8px}
+.pl span{display:block;font-size:13px;color:#56616d;margin-bottom:3px}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 0 6px}
+.bar .all{display:flex;align-items:center;gap:6px;font-size:14px;cursor:pointer}
+.card button{font:inherit;font-size:14px;border:1px solid #c9d0d8;background:#f6f8fa;color:#1d2733;border-radius:7px;padding:7px 11px;cursor:pointer;min-height:36px}
+.card a.btn{display:inline-flex;align-items:center;font-size:14px;border:1px solid #c9d0d8;background:#f6f8fa;color:#1d2733;border-radius:7px;padding:7px 11px;min-height:36px;text-decoration:none}
+.card button.pri{background:#3b82f6;border-color:#3b82f6;color:#fff}
+.card button.del{color:#b42318}
+.card button:disabled{opacity:.5;cursor:default}
+.note{font-size:13px;color:#6b7682;margin:6px 0}
+.note:empty{display:none}
+.list{max-height:340px;overflow:auto;margin-top:4px;border-top:1px solid #eef0f3}
+.row{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;padding:9px 2px;border-bottom:1px solid #eef0f3}
+.row.cur{background:#eef4ff}
+.row .main{flex:1 1 220px;min-width:0}
+.row .t{font-weight:600;overflow-wrap:anywhere}
+.row .m{font-size:13px;color:#6b7682;overflow-wrap:anywhere}
+.row .acts{display:flex;gap:6px;flex-wrap:wrap}
+.row input[type=checkbox]{width:20px;height:20px;flex:none}
+.tag{display:inline-block;font-size:12px;padding:1px 7px;border-radius:10px;background:#eef0f3;color:#4a5560;margin-left:4px}
+.tag.ok{background:#dcfce7;color:#166534}
+.tag.fa{background:#e0ecff;color:#1e40af}
+.tag.fe{background:#fdecd2;color:#9a4b00}
+.empty{color:#8a949e;font-size:14px;padding:14px 2px}
+
+/* Google Drive 連線列、更新提示 */
+.gbar{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin-top:10px}
+.gbar .gst{flex:1 1 260px;font-size:14px;color:#56616d}
+.gbar .gst.on{color:#166534}
+.gbar .dev{display:flex;align-items:center;gap:6px;font-size:13px;color:#56616d}
+.gbar .dev input{font:inherit;font-size:16px;width:8.5em;padding:6px 8px;border:1px solid #c9d0d8;border-radius:7px}
+.tag.wait{background:#fef3c7;color:#92400e}
+.upd{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:40;display:flex;gap:12px;align-items:center;background:#1d2733;color:#fff;padding:10px 12px 10px 16px;border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.3);font-family:-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;font-size:15px}
+.upd button{font:inherit;border:0;border-radius:8px;padding:8px 14px;background:#3b82f6;color:#fff;cursor:pointer}
+
+/* 對話框 / 處理中 */
+.ov{position:fixed;inset:0;z-index:50;background:rgba(20,28,38,.55);display:flex;align-items:center;justify-content:center;padding:20px;font-family:-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif}
+.dlg{background:#fff;border-radius:12px;padding:22px 22px 16px;max-width:380px;width:100%;box-shadow:0 10px 30px rgba(0,0,0,.3)}
+.dlg p{margin:0 0 18px;font-size:16px;line-height:1.5;white-space:pre-line;word-break:break-word}
+.dlg .btns{display:flex;justify-content:flex-end;gap:10px}
+.dlg button{font:inherit;font-size:16px;border:0;border-radius:8px;padding:10px 18px;cursor:pointer;background:#e6e9ed}
+.dlg button.danger{background:#c0392b;color:#fff}
+/* PDF 預覽 */
+.pv{position:fixed;inset:0;z-index:45;background:#525659;display:flex;flex-direction:column;font-family:-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif}
+.pv-bar{display:flex;align-items:center;gap:8px;padding:10px 12px;background:#1d2733;color:#fff}
+.pv-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px}
+.pv-bar button{font:inherit;font-size:15px;border:0;border-radius:8px;padding:8px 14px;background:#fff;color:#1d2733;cursor:pointer}
+.pv-body{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:12px;display:flex;flex-direction:column;align-items:center;gap:12px}
+.pv-body img{display:block;max-width:100%;height:auto;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+.pv-err{color:#fff;padding:20px}
+.busy{color:#fff;font-size:17px;background:rgba(0,0,0,.6);padding:16px 24px;border-radius:10px}
+.toolbar button:disabled{opacity:.5;cursor:default}
+
+/* 產生 PDF 時的版面（與列印相同） */
+/* 每個 .page 固定為一張 A4 的內容區（190×277 mm → 760×1108 px），內容由 fitPage() 縮放或延伸填滿 */
+body.pdfmode .page{width:760px;height:1108px;aspect-ratio:auto;overflow:hidden;margin:0 auto 20px;padding:0;box-shadow:none}
+body.pdfmode .page>.pin{width:760px;transform-origin:0 0}
+body.pdfmode .page.free{height:auto;overflow:visible}
+body.pdfmode table.g{line-height:1.3}
+body.pdfmode table.g td,body.pdfmode table.g th{padding:2px 4px}
+body.pdfmode h3.st{margin:8px 0 3px}
+body.pdfmode h2.tt{margin:2px 0 6px}
+body.pdfmode .ed:not(.lined){line-height:1.4}
+body.pdfmode .ed.lined{background-image:none}
+body.pdfmode table.g .c-f{font-size:13px}
+/* 欄寬：PDF 用原檔量出的比例 */
+body.pdfmode table.t1 .w0{width:3.2%}body.pdfmode table.t1 .w1{width:3%}body.pdfmode table.t1 .w2{width:29.3%}body.pdfmode table.t1 .w3{width:25.5%}
+body.pdfmode table.t1 .w4{width:4.2%}body.pdfmode table.t1 .w5{width:4.2%}body.pdfmode table.t1 .w6{width:6.2%}body.pdfmode table.t1 .w7{width:24.4%}
+body.pdfmode table.t2 .w0{width:3.6%}body.pdfmode table.t2 .w1{width:6.7%}body.pdfmode table.t2 .w2{width:20.8%}body.pdfmode table.t2 .w3{width:32.5%}
+body.pdfmode table.t2 .w4{width:5.7%}body.pdfmode table.t2 .w5{width:5.7%}body.pdfmode table.t2 .w6{width:5.7%}body.pdfmode table.t2 .w7{width:19.3%}
+/* 空白書寫欄先用最小高度，剩下的頁面空間由 fitPage() 補滿 */
+body.pdfmode .ed.tall{min-height:48px}
+body.pdfmode .ed.xtall{min-height:120px}
+body.pdfmode .sig .clr,body.pdfmode .sig .hint{display:none}
+body.pdfmode .sig canvas{visibility:hidden}
+body.pdfmode .sig.has img{display:block}
+body.pdfmode .ck .box{width:16px;height:16px}
+body.pdfmode .ck.on .box::after{left:4px;top:0;width:5px;height:10px}
+body.pdfmode .ed.lined{min-height:8em}
+body.pdfmode #p2 table.g td{padding-top:2px;padding-bottom:2px}
+body.pdfmode .ed:focus,body.pdfmode input:focus{background:none}
+
+/* 列印 / PDF */
+@media print{
+  @page{size:A4;margin:10mm 9mm}
+  body{background:#fff;font-size:10.5pt}
+  .toolbar,.noprint,.sig .clr,.sig .hint,.selhint{display:none!important}
+  .page{width:auto;aspect-ratio:auto;margin:0;padding:0;box-shadow:none;break-after:page;page-break-after:always}
+  .page.last{break-after:auto;page-break-after:auto}
+  table.g{font-size:9.5pt}
+  .p1t td{font-size:12pt}
+  tr{break-inside:avoid;page-break-inside:avoid}
+  .sig canvas{display:none}
+  .sig.has img{display:block}
+  .ed:focus,input.f:focus,input.inl:focus{background:none}
+  .ed.xtall{min-height:150mm}
+  h1{font-size:22pt}
+  .ir{font-size:14pt}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+</style>
+</head>
+<body>
+
+<div class="toolbar">
+  <select class="ttl formsel" id="formSel" aria-label="切換表單">
+    <option value="apcf">空污費現場查核作業記錄表</option>
+    <option value="emis">排放量申報現場查核紀錄表</option>
+    <option value="sef">自廠係數現場查核記錄表</option>
+  </select>
+  <span class="st" id="status"></span>
+  <button type="button" class="primary" id="btnPdf">產出 PDF</button>
+  <button type="button" id="btnSave">儲存檔案</button>
+  <button type="button" id="btnOpen" hidden>開啟檔案</button>
+  <button type="button" class="warn" id="btnClear">新表單</button>
+  <input type="file" id="fileIn" accept=".json,application/json" hidden>
+</div>
+
+<div class="upd noprint" id="updBar" hidden>有新版本可以使用<button type="button" id="btnUpd">立即更新</button></div>
+<details class="cloud noprint" id="cloud" open>
+  <summary><span class="sm-t">查核資料</span><span class="cur" id="curLabel"></span></summary>
+  <div class="card gbar">
+    <span class="gst" id="gState">Google Drive：未連接</span>
+    <button type="button" id="btnG">連接 Google Drive</button>
+    <button type="button" id="btnSync" hidden>立即同步</button>
+    <label class="dev">這台 iPad 的名稱<input id="devName" type="text" placeholder="例如：iPad-1" autocomplete="off"></label>
+  </div>
+  <div class="cgrid">
+    <section class="card">
+      <div class="ch"><h3>查核紀錄</h3><span class="sub">按「儲存檔案」存在這台 iPad；連接 Google Drive 後自動同步給其他 iPad</span></div>
+      <input class="srch" id="formSearch" type="search" placeholder="搜尋場所名稱或管制編號">
+      <div class="note" id="formsNote">讀取中…</div>
+      <div class="list" id="formList"></div>
+    </section>
+    <section class="card">
+      <div class="ch"><h3>PDF 檔案</h3><span class="sub">按「產出 PDF」存在這台 iPad；按「上傳」傳到 Google Drive</span></div>
+      <label class="pl"><span>上傳到 Google Drive 的路徑</span><input id="drivePath" type="text" placeholder="例如：空污費查核/2026Q4" autocomplete="off"></label>
+      <input class="srch" id="pdfSearch" type="search" placeholder="搜尋檔名、場所名稱、管制編號或日期（例如 1151207）">
+      <div class="bar"><label class="all"><input type="checkbox" id="pdfAll"> 全選</label><button type="button" id="btnBatch">批次上傳</button></div>
+      <div class="note" id="pdfsNote">讀取中…</div>
+      <div class="list" id="pdfList"></div>
+    </section>
+  </div>
+</details>
+
+<!-- ===== 表單 A：固定污染源空污費現場查核作業記錄表（CA111V1） ===== -->
+<div id="formA">
+<!-- 第 1 頁 -->
+<section class="page" id="p1">
+  <div class="ver">版本：CA111V1</div>
+  <h1>固定污染源空污費現場查核作業記錄表</h1>
+  <div class="info">
+    <div class="ir"><span class="lb">管制編號：</span><input class="f" data-k="cno" autocomplete="off"></div>
+    <div class="ir"><span class="lb">公私場所名稱：</span><input class="f" data-k="fname" autocomplete="off"></div>
+    <div class="ir short"><span class="lb">查核季別：</span><input class="f" data-k="season" autocomplete="off"></div>
+    <div class="ir"><span class="lb">查核日期：</span><input class="f sm" data-k="dy" inputmode="numeric"><span>年</span><input class="f sm" data-k="dm" inputmode="numeric"><span>月</span><input class="f sm" data-k="dd" inputmode="numeric"><span>日</span></div>
+    <div class="ir"><div class="half"><span class="lb">進廠時間：</span><input class="f" data-k="tin"></div><div class="half"><span class="lb">出廠時間：</span><input class="f" data-k="tout"></div></div>
+    <div class="ir"><div class="half"><span class="lb">聯絡人：</span><input class="f" data-k="contact"></div><div class="half"><span class="lb">聯絡電話：</span><input class="f" data-k="phone" inputmode="tel"></div></div>
+  </div>
+
+  <table class="g p1t">
+    <colgroup><col style="width:28%"><col style="width:36%"><col></colgroup>
+    <tr>
+      <td class="ctr">查核項目摘錄</td>
+      <td colspan="2" class="sel" id="selCell"></td>
+    </tr>
+    <tr><td class="ctr">總結</td><td class="ctr">查核單位簽章</td><td class="ctr">公私場所會同人員簽章</td></tr>
+    <tr>
+      <td class="sum" id="sumCell"></td>
+      <td class="sigc"><div class="sig" data-k="sig_a"><canvas></canvas><img alt=""><div class="hint">請以 Apple Pencil 或滑鼠簽名</div><button type="button" class="clr">清除</button></div></td>
+      <td class="sigc"><div class="sig" data-k="sig_b"><canvas></canvas><img alt=""><div class="hint">請以 Apple Pencil 或滑鼠簽名</div><button type="button" class="clr">清除</button></div></td>
+    </tr>
+  </table>
+</section>
+
+<div id="p2wrap"></div>
+<div class="selhint" id="selHint">請在第一頁「查核項目摘錄」勾選項目，對應的分析表會顯示在這裡。</div>
+<div id="tables"></div>
+</div>
+
+<!-- ===== 表單 B：公私場所固定污染源排放量申報現場查核紀錄表（CM109V2） ===== -->
+<div id="formB" class="fm-b" hidden>
+<section class="page" id="m1">
+  <div class="ver">版本：CM109V2</div>
+  <div class="info m-info">
+    <div class="ir"><span class="lb">管制編號：</span><input class="f" data-k="cno" autocomplete="off"></div>
+    <div class="ir"><span class="lb">公私場所名稱：</span><input class="f" data-k="fname" autocomplete="off"></div>
+    <div class="ir short"><span class="lb">查核申報年度：</span><input class="f" data-k="m_year" autocomplete="off" inputmode="numeric"></div>
+    <div class="ir"><span class="lb">查核日期：</span><input class="f sm" data-k="dy" inputmode="numeric"><span>年</span><input class="f sm" data-k="dm" inputmode="numeric"><span>月</span><input class="f sm" data-k="dd" inputmode="numeric"><span>日</span></div>
+    <div class="ir"><div class="half"><span class="lb">進廠時間：</span><input class="f sm" data-k="m_inh" inputmode="numeric"><span>時</span><input class="f sm" data-k="m_inm" inputmode="numeric"><span>分</span></div><div class="half"><span class="lb">離廠時間：</span><input class="f sm" data-k="m_outh" inputmode="numeric"><span>時</span><input class="f sm" data-k="m_outm" inputmode="numeric"><span>分</span></div></div>
+  </div>
+  <h1 class="m-title">公私場所固定污染源排放量申報<br>現場查核紀錄表</h1>
+  <table class="g p1t m-sum">
+    <colgroup><col style="width:29%"><col style="width:35.5%"><col></colgroup>
+    <tr><td class="ctr">總　　結</td><td class="ctr">查核單位簽章</td><td class="ctr">公私場所會同人員簽章</td></tr>
+    <tr>
+      <td class="sum" id="mSumCell"></td>
+      <td class="sigc"><div class="sig" data-k="sig_a"><canvas></canvas><img alt=""><div class="hint">請以 Apple Pencil 或滑鼠簽名</div><button type="button" class="clr">清除</button></div></td>
+      <td class="sigc"><div class="sig" data-k="sig_b"><canvas></canvas><img alt=""><div class="hint">請以 Apple Pencil 或滑鼠簽名</div><button type="button" class="clr">清除</button></div></td>
+    </tr>
+  </table>
+</section>
+<section class="page" id="m2">
+  <div class="ver">版本：CM109V2</div>
+  <h2 class="tt m-h">公私場所固定污染源排放量申報查核彙總登錄表</h2>
+  <table class="g m-t2" id="mTable"></table>
+  <div class="m-note">※註：詳固定污染源空污費現場查核作業記錄表</div>
+</section>
+</div>
+
+<!-- ===== 表單 C：公私場所固定污染源揮發性有機物自廠係數現場審查記錄表 ===== -->
+<div id="formC" class="fm-c" hidden>
+<section class="page" id="c1">
+  <div class="c-top">
+  <table class="c-info">
+    <tr><td><div class="c-ir"><span>管制編號：</span><input class="f fill" data-k="cno" autocomplete="off"></div></td></tr>
+    <tr><td><div class="c-ir"><span>公私場所名稱：</span><input class="f fill" data-k="fname" autocomplete="off"></div></td></tr>
+    <tr><td><div class="c-ir"><span>建置申請日期：</span><input class="f u" data-k="c_ay" inputmode="numeric"><span>年</span><input class="f u" data-k="c_am" inputmode="numeric"><span>月</span><input class="f u" data-k="c_ad" inputmode="numeric"><span>日</span><i class="gap1"></i><span>文號：</span><input class="f u doc" data-k="c_docno" autocomplete="off"></div></td></tr>
+    <tr><td><div class="c-ir"><span>現場查核日期：</span><input class="f u" data-k="dy" inputmode="numeric"><span>年</span><input class="f u" data-k="dm" inputmode="numeric"><span>月</span><input class="f u" data-k="dd" inputmode="numeric"><span>日</span></div></td></tr>
+    <tr><td><div class="c-ir"><span>進廠時間：</span><input class="f u" data-k="m_inh" inputmode="numeric"><span>時</span><input class="f u mn" data-k="m_inm" inputmode="numeric"><span>分</span><i class="gap2"></i><span>離廠時間：</span><input class="f u" data-k="m_outh" inputmode="numeric"><span>時</span><input class="f u mn" data-k="m_outm" inputmode="numeric"><span>分</span></div></td></tr>
+  </table>
+  </div>
+  <h1 class="c-title">公私場所固定污染源<br>揮發性有機物自廠係數現場審查記錄表</h1>
+  <table class="g c-sum">
+    <colgroup><col style="width:24.05%"><col style="width:23.4%"><col style="width:23.48%"><col></colgroup>
+    <tr class="h"><td class="sh">總<i style="display:inline-block;width:2.5em"></i>結</td><td>主管機關或<br>監督單位人員<br>簽章</td><td>查核人員簽章</td><td>受查核單位<br>環保專責人員或<br>空污費承辦人員簽章</td></tr>
+    <tr>
+      <td class="sum" id="cSumCell"></td>
+      <td class="sigc"><div class="sig" data-k="sig_a"><canvas></canvas><img alt=""><div class="hint">請在此簽名</div><button type="button" class="clr">清除</button></div></td>
+      <td class="sigc"><div class="sig" data-k="sig_b"><canvas></canvas><img alt=""><div class="hint">請在此簽名</div><button type="button" class="clr">清除</button></div></td>
+      <td class="sigc"><div class="sig" data-k="sig_c"><canvas></canvas><img alt=""><div class="hint">請在此簽名</div><button type="button" class="clr">清除</button></div></td>
+    </tr>
+  </table>
+</section>
+<section class="page" id="c2">
+  <h2 class="c-h">自廠係數建置申請案件之現場審查結果確認表(其他類型案件專用)</h2>
+  <table class="g c-p2" id="cTable"></table>
+</section>
+</div>
+
+<script src="config.js"></script>
+<script>
+'use strict';
+/* ---------- 資料定義 ---------- */
+const R=(n,c,f,fs)=>({n,c,f,fs});            // 表一/表三列：編號, 內容, 查核重點(undefined=與上列合併), 合併列數
+const F=(c,f,o)=>Object.assign({full:1,c,f},o||{}); // 表二：內容佔兩欄
+const S=(c,f,o)=>Object.assign({c,f},o||{});        // 表二：群組內子項目
+const G=(g,rows)=>rows.map((r,i)=>i?r:Object.assign({},r,{g,gs:rows.length}));
+const EIA='採 EIA 規範或自廠係數者是否檢附證明文件，確認符合資格。';
+const CALC='依據各參數計算所得排放量是否正確。';
+const IND=lbl=>G(lbl,[S('1.是否申報個別物種','確認全廠製程過程及原物料使用未含公告之個別物種項目。'),S('2.個別物種排放量計算結果是否正確','依據各參數計算所得排放量是否正確')]);
+const SPEC='依據許可相關資料確認設備或儲槽之容積。|確認申報物料種類與基本特性，如分子量、蒸氣壓等因子。|確認個別物種含量比例。';
+const MEMO='填表說明：<br>1. 針對進行查核之項目，在「查核項目」之欄位進行勾選，且依據每項查核重點之查核結果，在「查核結果」欄位進行勾選。<br>2. 請在查核內容摘要說明欄位，簡要說明各項查核內容與問題點。';
+const T2T='表二　VOCs 現場查核分析表';
+
+const TABLES=[
+{id:1,ver:'CS109V2',kind:'t1',bullet:'',pages:[
+ {title:'表一　SOx、NOx 現場查核分析表（1/3）',secs:[
+  {id:'a',title:'一、污染排放流向查核（必查項目）',rows:[
+   R('1','製程污染源廢氣排放流向是否與申報內容相符','許可證製造流程圖或清查資料庫核對(污染源、防制設備、排放管道)',3),
+   R('2','徵收所屬對象污染源及排放管道是否均依規定申報'),
+   R('3','污染源與排放管道通連情形是否合理'),
+   R('4','污染源操作記錄表紀錄是否合理','原(燃)物料紀錄月報表'),
+   R('5','比對檢測報告內容與污染源正常操作條件是否一致','1.原(燃)物料紀錄月報表與檢測報告書比對|2.係數申報者不需查核'),
+   R('6','澄清污染源及排放管道申報資料是否與許可或清查資料庫相符','')]},
+  {id:'b',title:'二、製程污染源之原(物)料及產品產量查核（[]無須以原(物)料或產品產量申報者免查）',rows:[
+   R('1','原(物)料及產品產量是否與申報內容相符','1.原(物)料購買憑證|2.產銷營運或輸出入之相關資料|3.原(物)料紀錄月報表|4.查核輸送車輛過磅記錄'),
+   R('2','依實際原(物)料使用量或產品產量推算申報單位活動強度是否合理','1.許可證原(物)料核發使用規定|2.原(物)料使用量與產品產量紀錄月報表'),
+   R('3','依製程生產實際作業期程推算原(物)料使用量或產品產量是否合理','現場操作日報表與許可證核發量做比較'),
+   R('4','停工之工廠或報廢之污染源是否已檢具證明','相關核備公文'),
+   R('5','比對申報原物料或產品量與許可或清查資料庫所載內容是否合理','')]}]},
+ {title:'表一　SOx、NOx 現場查核分析表（2/3）',secs:[
+  {id:'c',title:'三、燃料使用規定查核（[]未使用燃料或未以燃料申報者免查）',rows:[
+   R('1','燃料使用種類、含硫量是否與申報內容相符','1.許可證燃料核發使用量規定|2.燃料購買憑證|3.燃料操作日報表|4.煤炭進出口報單|5.含硫份化驗證明|6.使用特殊燃料之相關核備公文',4),
+   R('2','現場操作使用記錄是否與申報用量相符'),
+   R('3','比對申報燃料用量、燃料領用記錄及燃料使用現況是否合理'),
+   R('4','燃料購買來源是否檢具合法證明'),
+   R('5','燃料庫存量是否合理','1.儲油槽容量|2.購入量與使用量比對'),
+   R('6','燃料供輸流向是否合理','查驗管路連通情形'),
+   R('7','屬電力或天燃瓦斯能源使用者，查核其用電記錄或瓦斯表是否與申報內容相符','相關表單及帳單'),
+   R('8','比對申報燃料用量與許可或清查資料庫所載內容是否合理','')]},
+  {id:'d',title:'四、防制設施設置及操作狀況查核（[]無設備者免查）',rows:[
+   R('1','污染防制設施是否與申報內容相符','許可證核發之設備型式及數量'),
+   R('2','防制設施操作及保養記錄是否完整','1.防制設備操作記錄日報表|2.防制設備保養記錄表'),
+   R('3','現場防制設施操作時間是否與污染源操作時間相符','防制設備操作記錄日報表與現場操作日報表作比對'),
+   R('4','防制設施運轉相關佐證記錄是否齊全(獨立電表、水表或處理配方購買證明)','1.藥品購買證明|2.電表、水表之相關表單、帳單'),
+   R('5','防制設施操作記錄是否正常(注意項目：pH 值、加藥量等)','藥品購買證明'),
+   R('6','防制設備處理效率現況與許可或清查資料庫是否合理','')]}]},
+ {title:'表一　SOx、NOx 現場查核分析表（3/3）',secs:[
+  {id:'e',title:'五、空污費申報計算方式查核（[]公告排放係數　[]檢測報告　[]CEMS 計量）',rows:[
+   R('1','污染源之公告排放係數選用是否正確','1.依據空污費收費辦法附表一查核|2.使用「公告排放係數」計算方式者須查核',2),
+   R('2','排放係數估算基礎(單位及燃物料)是否正確'),
+   R('3','排放標準是否正確(由污染源設置日期判定既存或新設(81 年 4 月 12 日以後)污染源）','1.依據固定污染源空氣污染物排放標準查核|2.鍋爐檢查合格證|3.其他證明文件'),
+   R('4','檢測資料（檢測報告書、檢測頻率）是否依規定方式處理','1.依據空污費收費辦法查驗|2.固定源檢測頻率相關法規|3.未(免)檢測相關核備公文|4.使用「檢測」及「CEMS」方式申報者須查核'),
+   R('5','申報煙道排放量計算是否正確','1.引用之公告係數或檢測排放排放係數的計算'),
+   R('6','全廠優惠係數計算是否正確','1.無優惠係數者免查|2.須符合優惠係數適用條件|3.須符合優惠係數條件且濃度低於 50 ppm|4.氮氧化物煙道濃度低於 40 ppm 且裝(設)置選擇觸媒還原(SCR)設備，及其氮氧化物排放濃度低於排放標準值、環境影響評估排放濃度承諾值之 80﹪者')]}]}
+]},
+{id:2,ver:'CV114V1',kind:'t2',bullet:'●',pages:[
+ {title:T2T,secs:[{id:'a',title:'一、製程排放量查核',foot:'site',rows:[
+  F('(一) 全廠與徵收所屬對象之製程是否均依規定申報','全廠製程之流程圖核對。'),
+  F('(二) 計量方式選用是否正確','汽車表面塗裝業與PU合成皮業是否採用”法規申報”。|採 EIA 規範或自廠係數者是否檢附證明文件，確認符合資格。|採管道檢測結果進行申報是否合理：確認是否符合密閉收集。|採質量平衡計算方式者是否檢附證明資訊，確認符合各項申報。'),
+  F('(三) 公告係數選用是否正確','確認製程別與選用之公告係數製程定義相同。|確認製程別與選用之個別物種公告係數相同。'),
+  ...G('(四)<br>採管道檢測結果申報',[
+   S('1.其污染源與排放管道連通情形是否完整符合','確認申報管道數是否完整。'),
+   S('2.檢測報告與申報內容是否相符','確認檢測報告摘要表與申報內容是否相符。'),
+   S('3.檢測當時污染源操作條件是否正常','污染源操作日報表或月報表與檢測報告比對。')]),
+  ...G('(五)<br>活動強度查核',[
+   S('1.原物料及產品種類是否與申報內容相符','確認應申報之原物料與產品皆納入統計範圍。|確認應申報之個別物種接納入統計範圍。'),
+   S('2.原物料中 VOCs 含量資訊是否正確','確認申報資料中 VOCs 含量資訊來源，是否合理。'),
+   S('3.依實際原物料使用量或產品產量推算申報單位活動強度是否合理','原物料購買憑證、產銷營運或輸出入之相關資料、原物料記錄日報表或月報表或查核輸送車輛過磅記錄交叉勾稽比對。|依製程生產作業期程或許可核定量，推算原物料使用量或產品產量是否合理。'),
+   S('4.停工工廠或報廢之污染源是否已檢具證明','確認有無相關核備公文。')]),
+  ...G('(六)<br>質量平衡查核',[
+   S('1.原物料回收、儲存及再利用資訊是否正確','確認製程有無回收、儲存及再利用之原物料。|確認回收再投入之物料及製程污染源。'),
+   S('2.管道檢測資訊是否合理','確認檢測報告摘要表與申報內容是否相符。|確認是否質量平衡。'),
+   S('3.廢水處理排放是否符合標準','確認廢水 VOCs 含量檢測與申報內容是否相符。|確認是否質量平衡。'),
+   S('4.廢棄物產出及清運資訊是否合理','確認廢棄物 VOCs 含量檢測與申報內容是否相符。|確認是否質量平衡。'),
+   S('5.產品生產量是否與申報資訊相符','確認產品 VOCs 含量檢測與申報內容是否相符。|確認是否質量平衡。')]),
+  ...G('(七)<br>控制效率查核',[
+   S('1.集氣設施與防制設備是否與申報內容相同','比對許可證核發之設備型式及數量；集氣設施部分，需至現場確認之其型式與數量。',{cbs:2}),
+   S('2.集氣設施與防制設施公告收集效率值與控制效率值是否選用正確','確認集氣設施與防制設備之型式與選用效率值是否相符。',{nocb:1}),
+   S('3.集氣設施與防制設施操作及保養記錄是否完整','對應公告係數表之要求，確認應記錄之操作項目；各項集氣設施與防制設施操作紀錄日報表，標明各項操作參數於說明欄裡，如：集氣設施與防制設施運轉相關佐證記錄是否齊全(獨立電表、水表或耗材之購買證明等)。'),
+   S('4.現場集氣設施與防制設施操作時間是否與污染源操作時間相符','集氣設施與防制設施操作紀錄日報表與現場污染源操作日報表進行比對。'),
+   S('5.集氣設施與防制設施操作紀錄是否正常','比對實際操作範圍與設計值之建議操作範圍。')]),
+  F('(八) 製程之污染源、集氣設施、防制設備連接方式，是否與申報內容相符。','確認非單一關係之連接方式者，其控制效率部分計算之結果與實際狀況之符合度。'),
+  F('(九) 全廠製程排放量計算結果是否正確',CALC),
+  ...IND('(十)<br>個別物種申報')]}]},
+ {title:T2T,secs:[{id:'b',title:'二、儲槽與裝載排放量查核',noteHead:'[]儲槽　[]裝載',rows:[
+  F('(一) 全廠與徵收所屬對象之儲槽與裝載操作是否均依規定申報','全廠儲槽數量與裝載操作數量之核對。'),
+  F('(二) 計量方式選用是否正確',EIA),
+  F('(三) 公告係數選用是否正確','確認儲槽中儲存或裝載物料之種類與選用之公告係數是否相符。|確認個別物種申報之排放比例是否相符。'),
+  F('(四) 確認儲槽與裝載操作之型式與相關規格是否與申報內容相符','依據許可相關資料確認儲槽與裝載操作設施之型式。'),
+  F('(五) 儲存與裝載物料之種類特性與申報內容是否相符','確認申報物料種類與基本特性，如分子量、蒸氣壓等因子。|確認個別物種含量比例。'),
+  ...G('(六)<br>活動強度查核',[
+   S('1.依實際原物料儲運量推算申報單位活動強度是否合理','原物料購買憑證、產銷營運或輸出入之相關資料、原物料記錄日報表或月報表或查核輸送車輛過磅記錄交叉勾稽比對。|依製程生產作業期程或許可核定量，推算原物料儲運量是否合理。'),
+   S('2.停工工廠或報廢之儲槽或裝載操作設施是否已檢具證明','確認有無相關核備公文。'),
+   S('3.個別物種申報資訊是否合理','確認個別物種申報項目是否完整。|個別物種含量比例資訊是否合理。')]),
+  ...G('(七)<br>控制效率查核',[
+   S('1.防制設備是否與申報內容相符','比對許可證核發之設備型式及數量。',{cbs:2}),
+   S('2.防制設施公告控制效率值是否選用正確','確認防制設備之型式與選用效率值是否相符。',{nocb:1}),
+   S('3.防制設施操作及保養記錄是否完整','對應公告係數表之要求，確認應記錄之操作項目；各項防制設施操作紀錄日報表，標明各項操作參數於說明欄裡，如：防制設施運轉相關佐證記錄是否齊全(獨立電表、水表或耗材之購買證明等)。'),
+   S('4.防制設施操作時間是否與儲槽或裝載操作操作時間相符','防制設施操作紀錄日報表與現場污染源操作日報表進行比對。'),
+   S('5.防制設施操作紀錄是否正常','比對實際操作範圍與設計值之建議操作範圍。')]),
+  F('(八) 儲槽、裝載操作設施與防制設備連接方式，是否與申報內容相符。','確認實際連接狀況。'),
+  F('(九) 全廠儲槽或裝載操作排放量計算結果是否正確',CALC),
+  ...IND('(十)<br>個別物種申報')]}]},
+ {title:T2T,secs:[{id:'c',title:'三、廢氣燃燒塔排放量查核',noteHead:'申報支數：[__]',foot:'site',rows:[
+  F('(一) 全廠與徵收所屬對象之廢氣燃燒塔數是否正確','全廠廢氣燃燒塔數量之核對。'),
+  F('(二) 計量方式選用是否正確',EIA),
+  F('(三) 公告係數選用是否正確','確認採設計熱值或非採設計熱值進行估算。|採設計熱值者，需確認設計熱值與申報內容是否相符。|確認個別物種申報係數是否正確。'),
+  F('(四) 廢氣燃燒塔是否裝設流量監測儀表','確認相關提報資料內容，有無證明有裝設流量監測儀表，無法確認者，需至現場進行查核。'),
+  ...G('(五)<br>活動強度查核',[
+   S('1.確認流量統計結果是否與申報內容相符','依據流量記錄日報表或月報表進行查核。|依製程生產作業期程或許可核定量，推算流量是否合理。'),
+   S('2.停工工廠或報廢之廢氣燃燒塔是否已檢具證明','確認有無相關核備公文。')]),
+  ...G('(六)<br>使用次數因子計算',[
+   S('年度累積使用日數是否正確','每年廢氣燃燒塔每日廢氣總處理量超過單日限制流量之總日數；除中油 30 千立方公尺/日，其餘製程單日限制流量為處理廢氣總流量 5 千立方公尺/日'),
+   S('使用次數因子是否正確','年度累積使用日數≦30 日，使用次數因子=1；30 日&lt;年度累積使用日數≦90 日，使用次數因子=2；年度累積使用日數&gt;90 日，使用次數因子=3')]),
+  ...G('(七)<br>累積平均時數因子計算',[
+   S('累積平均時數(小時)是否正確','年度累積使用小時數'),
+   S('累計平均時數因子是否正確','年度累積使用時數≦720 小時，累積平均時數因子=1；720 小時&lt;年度累積使用時數≦2,160 小時，累積平均時數因子=2；年度累積使用時數&gt;2,160 小時，累積平均時數因子=3')]),
+  ...G('(八)<br>累積流量因子計算',[
+   S('年度累積流量(千立方公尺)是否正確','年度累積千立方公尺流量'),
+   S('累計流量因子計算是否正確','年度累積流量≦單日限制流量×10，累積流量因子=1；單日限制流量×10&lt;年度累積流量≦單日限制流量×30，累積流量因子=3；年度累積流量&gt;單日限制流量×30，累積流量因子=6')]),
+  F('(九) 全廠廢氣燃燒塔排放量計算結果是否正確',CALC),
+  ...IND('(十)<br>個別物種申報')]}]},
+ {title:T2T,secs:[{id:'d',title:'四、廢水處理場與油水分離池排放量查核',foot:'site',rows:[
+  F('(一) 全廠與徵收所屬對象是否依規定申報','全廠廢水處理場與油水分離池數量之核對。'),
+  F('(二) 計量方式選用是否正確',EIA),
+  F('(三) 公告係數選用是否正確','確認廢水處理廠與油水分離池選用之排放係數是否正確。|確認個別物種選用之排放係數是否正確。'),
+  F('(四) 活動強度查核是否正確','確認相關提報資料內容，有無證明有裝設流量監測儀表，與流量統計結果與申報內容相符|依據流量記錄日報表或月報表進行查核。|依製程生產作業期程或許可核定量，推算流量是否合理。'),
+  ...G('(五)<br>控制效率查核',[
+   S('1.防制設備是否與申報內容相符','比對許可證核發之設備型式及數量。',{cbs:2}),
+   S('2.防制設施公告控制效率值是否選用正確','確認防制設備之型式與選用效率值是否相符。',{nocb:1}),
+   S('3.防制設施操作及保養記錄是否完整','對應公告係數表之要求，確認應記錄之操作項目；各項防制設施操作紀錄日報表，標明各項操作參數於說明欄裡。'),
+   S('4.防制設施操作時間是否與操作時間相符','防制設施操作紀錄日報表與現場污染源操作日報表進行比對。'),
+   S('5.防制設施操作紀錄是否正常','比對實際操作範圍與設計值之建議操作範圍。')]),
+  F('(六) 全廠廢水處理場與油水分離池排放量計算結果是否正確',CALC),
+  ...IND('(七)<br>個別物種申報')]}]},
+ {title:T2T,secs:[{id:'e',title:'五、設備元件排放量查核',foot:'site',rows:[
+  F('(一) 全廠與徵收所屬對象之設備元件種類與數量是否均依規定申報','與全廠設備元件統計相關資料進行核對，如依據「揮發性有機物空氣污染管制及排放標準」規定之申報內容進行比對。'),
+  F('(二) 計量方式選用是否正確',EIA),
+  F('(三) 公告係數選用是否正確','確認各洩漏區間與元件種類對應選用係數是否正確；需注意非為石油煉製業與石油化工製造業兩種。'),
+  ...G('(四)<br>活動強度查核',[
+   S('1.設備元件操作時數統計紀錄是否正確','需查核相關污染源操作紀錄表或是設備元件操作時數統計表。'),
+   S('2.停工工廠或報廢之污染源是否已檢具證明','確認有無相關核備公文。')]),
+  F('(五) 洩漏濃度檢測資料查核：各元件洩漏區間檢測結果與申報內容是否相符','依據「揮發性有機物空氣污染管制及排放標準」規定之申報內容進行比對；若有疑慮者，可至現場查核相關檢測之原始資料。|若配合洩漏元件稽查同時進行查核，可依比例確認是否與申報內容相符，不符者則重新核算此部分之排放量。'),
+  F('(六) 全廠設備元件排放量計算結果是否正確',CALC),
+  ...IND('(七)<br>個別物種申報')]}]},
+ {title:T2T,secs:[{id:'f',title:'六、歲修排放量查核',foot:'site',rows:[
+  F('(一) 全廠與徵收所屬對象是否依規定申報','適用對象為石化製程之歲修|申報期間之歲修是否依規定申報。'),
+  F('(二) 計量方式選用是否正確','應以密閉收集廢氣，並接至防制設備後排放。'),
+  F('(三) 確認設備或儲槽之相關規格與物料之種類特性是否與申報內容相符',SPEC),
+  F('(四) 控制效率查核','確認密閉收集廢氣及防制設備破壞性率達 90 以上，非破壞性達 85%以上'),
+  F('(五) 全廠歲修排放量計算結果是否正確',CALC),
+  ...IND('(六)<br>個別物種申報')]}]},
+ {title:T2T,secs:[{id:'g',title:'七、冷卻水塔排放量查核',foot:'site',rows:[
+  F('(一) 全廠與徵收所屬對象是否依規定申報','全廠冷卻水塔數量之核對。'),
+  ...G('(二)<br>檢測結果申報',[
+   S('1.採樣位置是否正確','確認入口及出口採樣位置正確性。'),
+   S('2.檢測報告與申報內容是否相符','確認檢測報告與申報內容是否相符。'),
+   S('3.個別物種申報資訊是否合理','確認個別物種申報項目是否完整。|個別物種含量比例資訊是否合理。')]),
+  ...G('(三)<br>活動強度查核',[
+   S('1.冷卻水塔循環水量是否正確','確認冷卻水塔循環水量。'),
+   S('2.冷卻水塔操作時數統計紀錄是否正確','需查核冷卻水塔操作時數統計表。'),
+   S('3.檢測變更頻率是否正確','確認有無相關核備公文。|如未有變更者請勾選”是”')]),
+  F('(四) 全廠冷卻水塔排放量計算結果是否正確',CALC)]}]},
+ {title:T2T,secs:[{id:'h',title:'八、儲槽清洗排放量查核',foot:'site',rows:[
+  F('(一) 全廠與徵收所屬對象是否依規定申報','申報期間儲槽清洗是否依規定申報。'),
+  F('(二) 計量方式選用是否正確','儲槽清洗選擇公式1或公式2計算是否合理。|符合「揮發性有機物空氣污染管制及排放標準」第 22 條第 1 項至第 3 項之儲槽清洗規定者，適用公式 2 計算'),
+  F('(三) 確認設備或儲槽之相關規格與物料之種類特性是否與申報內容相符',SPEC),
+  F('(四) 是否符合開槽規定','收集效率達 95%；槽內濃度低於爆炸下限50%或34000ppm以下連續連積 1 小時者|儲槽內揮發性有機物濃度應每小時檢測 1 次'),
+  F('(五) 控制效率查核','確認收集效率須達 95%及防制設備破壞性率達 90 以上，非破壞性達 85%以上|確認清洗操作紀錄報表是否確實。'),
+  F('(六) 全廠歲修或儲槽清洗排放量計算結果是否正確',CALC)]}]},
+ {title:T2T,secs:[{id:'i',title:'九、空污費應繳費額計算結果查核',foot:'other',rows:[
+  F('1.查核結果之全廠排放量加總與申報資料是否相符','確認製程與各污染操作單元之排放量結果加總無誤。'),
+  F('2.費率選用是否正確','依據空氣污染防制收費費率規定查核'),
+  F('3.94 年度核發可扣抵之排放量證明文件是否齊全','依據檢附核備公文確認是否符合申報內容|確認扣抵額度是否恰當，每季可扣抵上限，不得超過應繳空污費費額 50％',{fs:3}),
+  F('4.溢補繳金額證明文件是否齊全',undefined),
+  F('5.防制設備抵扣額度或耗材抵扣額度之證明文件是否齊全',undefined),
+  F('6.申報金額計算結果是否正確','核對申報書中所有申報欄位資料及申報所計算之空污費是否正確')]}]}
+]},
+{id:3,ver:'CP109V2',kind:'t1',bullet:'➢',pages:[
+ {title:'表三　粒狀污染物、鉛、鎘、汞、砷、六價鉻、戴奧辛現場查核分析表（1/2）',secs:[
+  {id:'a',pre:['✧ 申報項目查核','■ 申報固定源污染物種類：[]粒狀污染物　[]鉛、鎘、汞、砷、六價鉻　[]戴奧辛','■ 申報固定源種類：[]製程管道　[]製程逸散　[]堆置場　[]接駁點'],
+   title:'一、污染源基本資料查核',rows:[
+   R('1','污染源廢氣排放流向是否與申報內容相符','製造流程圖各個污染排放口(包括逸散)、堆置場、接駁點核對',4),
+   R('2','各污染源是否均依規定申報'),
+   R('3','污染源與防制設備、排放管道通連情形是否合理'),
+   R('4','污染物種與申報情形是否正確'),
+   R('5','許可證之其他規定事項是否包括並符合空污費申報相關規定','確認許可證其他規定事項是否符合')]},
+  {id:'b',title:'二、製程污染源、堆置場、接駁點之活動強度查核',rows:[
+   R('1','製程污染源之原(物)料、燃料使用量與產品生產量是否正確','比對購買憑證與操作報表是否合理|比對產品生產報表與銷售報表是否合理|產品產量與原(燃)料量之使用量是否合理'),
+   R('2','燃料含硫量是否正確','氣(液)體燃料含硫量化驗證明'),
+   R('3','堆置場裝載量、卸料量、庫存量計量是否正確','確認裝載量、卸載量、庫存量紀錄報表及計算方式'),
+   R('4','堆置場庫存量儲存天數、物料堆置天數是否正確','確認季庫存量當季儲存天數、物料堆置天數是否合理'),
+   R('5','接駁點輸送量計量方式是否正確','確認接駁點認定方式|確認輸送量計量方式')]}]},
+ {title:'表三　粒狀污染物、鉛、鎘、汞、砷、六價鉻、戴奧辛現場查核分析表（2/2）',secs:[
+  {id:'c',title:'三、控制或處理設備(措施)設置與操作狀況查核（[]無設備者免查）',rows:[
+   R('1','控制或處理設備(措施)是否與申報相符','許可證核發之設備型式及數量'),
+   R('2','控制或處理設備(措施)操作紀錄是否完整','確認操作內容符合許可規範|確認是否有防制設備失控情形'),
+   R('3','控制或處理設備(措施)操作時間是否與污染源操作時間相符','比對防制設備操作紀錄與製程操作紀錄'),
+   R('4','控制或處理設備(措施)操作紀錄是否正常','估算藥品購買量與操作量是否合理|確認藥品濃度|確認噴灑水量、頻率|確認檢測期間防制設備操作參數與平日是否相符')]},
+  {id:'d',title:'四、空污費計算申報方式查核（[]係數　[]檢測　[]自訂）',rows:[
+   R('1','公告排放係數選用是否正確','確認排放係數之引用是否正確'),
+   R('2','檢測資料(檢測報告書、檢測頻率)是否依規定方式處理','固定源檢測頻率相關法規|未(免)檢測相關核備公文|檢測期間活動強度需達許可 8 成或平日 9 成'),
+   R('3','排放係數估算是否正確','確認上游污染源估算基礎引用及活動強度是否正確|確認檢測數據是否合理'),
+   R('4','粒狀污染物排放量計算是否正確','確認製程與堆置場粒狀污染物排放量計算是否正確'),
+   R('5','鉛、鎘、汞、砷、六價鉻、戴奧辛排放量計算是否正確','確認製程鉛、鎘、汞、砷、六價鉻、戴奧辛排放量計算是否正確')]}]}
+]}];
+
+/* 依原檔分頁：表二「一、製程排放量查核」分兩張 A4 ——(一)~(六) 一張；(七)~(十)＋現場查核重點一張。
+   第二張的列用 start 接續編號，已儲存的勾選資料不受影響 */
+(function(){
+  const t=TABLES.find(x=>x.id===2),p=t.pages[0],s=p.secs[0];
+  const at=s.rows.findIndex(r=>r.g&&r.g.startsWith('(七)'));
+  if(at<=0) return;
+  const rest=Object.assign({},s,{rows:s.rows.slice(at),start:at});
+  p.secs[0]=Object.assign({},s,{rows:s.rows.slice(0,at),foot:undefined});
+  t.pages.splice(1,0,{title:p.title,secs:[rest]});
+})();
+
+const SUM=[
+ {n:'一',items:['一、污染排放流向查核','二、製程污染源之原(物)料及產品產量查核','三、燃料使用規定查核','四、防制設施設置及操作狀況查核','五、空污費申報計算方式查核']},
+ {n:'二',items:['一、製程排放量查核','二、儲槽與裝載排放量查核','三、廢氣燃燒塔排放量查核','四、廢水處理場與油水分離池排放量查核','五、設備元件排放量查核','六、歲修排放量查核','七、冷卻水塔排放量查核','八、儲槽清洗排放量查核','九、空污費應繳費額計算結果查核']},
+ {n:'三',items:['一、污染源基本資料查核','二、製程污染源、堆置場、接駁點之活動強度查核','三、控制或處理設備(措施)設置與操作狀況查核','四、空污費計算申報方式查核']}];
+const ERR='[]<sup>1</sup>污染源漏報 []<sup>2</sup>活動強度有誤 []<sup>3</sup>公告係數有誤 []<sup>4</sup>檢測資料有誤 []<sup>5</sup>控制效率有誤 []<sup>6</sup>V 值或 S 值有誤 []<sup>7</sup>個別物種有誤 []<sup>8</sup>儲槽參數有誤 []<sup>9</sup>裝載場有誤 []<sup>10</sup>廢水處理場或油水分離池有誤 []<sup>11</sup>設備元件有誤 []<sup>12</sup>冷卻水塔有誤 []<sup>13</sup>歲修有誤 []<sup>14</sup>堆置場或接駁點有誤 []<sup>15</sup>其他錯誤';
+const SELS=[['sel_1','硫氧化物、氮氧化物','SOx、NOx(表一)'],['sel_2','揮發性有機物','VOCs(表二)'],['sel_3','粒狀污染物、鉛、鎘、汞、砷、六價鉻、戴奧辛','粒狀污染物、鉛、鎘、汞、砷、六價鉻、戴奧辛(表三)']];
+
+/* ---------- 畫面產生 ---------- */
+function ck(k,v,label){return `<span class="ck" data-k="${k}"${v!==undefined?` data-v="${v}"`:''}><i class="box"></i>${label||''}</span>`;}
+function tpl(str,base){
+  const parts=str.split('[]');let out=parts[0];
+  for(let j=1;j<parts.length;j++) out+=ck(`${base}_${j}`,undefined,parts[j]);
+  return out.replace(/\[__\]/g,()=>`<input class="inl" data-k="${base}_in">`);
+}
+function focusHtml(f,bl){
+  if(!f) return '';
+  return f.split('|').map(l=>bl?`<div class="fl">${bl} ${l}</div>`:`<div class="fl nb">${l}</div>`).join('');
+}
+/* 欄寬寫在 CSS：畫面上（iPad 觸控勾選框較大）勾選欄加寬，產 PDF 時用原檔欄寬 */
+function colgroup(kind){
+  return '<colgroup>'+[0,1,2,3,4,5,6,7].map(i=>`<col class="w${i}">`).join('')+'</colgroup>';
+}
+function renderSection(t,sec){
+  const base=`t${t.id}_${sec.id}`;let h='';
+  if(sec.pre) h+=`<div class="pre">${sec.pre.map((p,i)=>`<div>${tpl(p,base+'_p'+i)}</div>`).join('')}</div>`;
+  if(sec.title) h+=`<h3 class="st">${tpl(sec.title,base+'_h')}</h3>`;
+  h+=`<table class="g ${t.kind}">${colgroup(t.kind)}<thead><tr><th colspan="3" rowspan="2">查 核 內 容</th><th rowspan="2">查 核 重 點</th><th colspan="3">查核結果</th><th rowspan="2">說　明</th></tr><tr><th>是</th><th>否</th><th>待定</th></tr></thead><tbody>`;
+  sec.rows.forEach((r,i)=>{
+    const k=`${base}_${(sec.start||0)+i}`;h+='<tr>';
+    if(!r.nocb) h+=`<td class="tap"${r.cbs?` rowspan="${r.cbs}"`:''}>${ck(k+'_c')}</td>`;
+    if(r.full) h+=`<td colspan="2" class="c-ct">${r.c}</td>`;
+    else{
+      if(r.g!==undefined) h+=`<td class="c-g" rowspan="${r.gs}">${r.g}</td>`;
+      else if(r.n!==undefined) h+=`<td class="c-n">${r.n}</td>`;
+      h+=`<td class="c-ct">${r.c}</td>`;
+    }
+    if(r.f!==undefined) h+=`<td class="c-f"${r.fs>1?` rowspan="${r.fs}"`:''}>${focusHtml(r.f,t.bullet)}</td>`;
+    for(const v of ['是','否','待定']) h+=`<td class="tap">${ck(k+'_r',v)}</td>`;
+    if(i===0) h+=`<td class="c-note" rowspan="${sec.rows.length}">${sec.noteHead?`<div class="nh">${tpl(sec.noteHead,base+'_nh')}</div>`:''}<div class="ed" contenteditable="true" data-k="${base}_note${sec.start?'_'+sec.start:''}"></div></td>`;
+    h+='</tr>';
+  });
+  h+='</tbody></table>';
+  if(sec.foot==='site') h+=`<table class="g foot"><tr><th colspan="2">現場查核重點</th></tr><tr><th>需至現場確認之項目摘要</th><th>現場查核結果</th></tr><tr><td class="c-note"><div class="ed tall" contenteditable="true" data-k="${base}_s1"></div></td><td class="c-note"><div class="ed tall" contenteditable="true" data-k="${base}_s2"></div></td></tr><tr><td colspan="2" class="memo">${MEMO}</td></tr></table>`;
+  if(sec.foot==='other') h+=`<table class="g foot"><tr><th>其他相關建議說明</th></tr><tr><td class="c-note"><div class="ed xtall" contenteditable="true" data-k="${base}_other"></div></td></tr></table>`;
+  return h;
+}
+function buildP2(){
+  let h=`<section class="page" id="p2"><div class="ver">版本：CA111V1</div><div class="p2sel">${SELS.map(s=>ck(s[0],undefined,s[2])).join('')}</div>
+  <table class="g"><colgroup><col style="width:6%"><col><col style="width:8%"><col style="width:8%"><col style="width:8%"><col style="width:8%"></colgroup>
+  <thead><tr><th colspan="2" rowspan="2">查核項目</th><th colspan="4">查核結果</th></tr><tr><th>免查</th><th>無誤</th><th>更正</th><th>待定</th></tr></thead><tbody>`;
+  SUM.forEach((g,gi)=>g.items.forEach((it,i)=>{
+    h+='<tr>';
+    if(!i) h+=`<td class="ctr vt" rowspan="${g.items.length}">表<br>${g.n}</td>`;
+    h+=`<td>${it}</td>`;
+    for(const v of ['免查','無誤','更正','待定']) h+=`<td class="tap">${ck(`sum${gi+1}_${i}`,v)}</td>`;
+    h+='</tr>';
+  }));
+  h+=`<tr><th colspan="6">更正或待定項目說明</th></tr><tr><td colspan="6" class="c-note"><div class="ed lined" contenteditable="true" data-k="fixnote"></div></td></tr></tbody></table>
+  <div class="errs">☹ 錯誤項目：${tpl(ERR,'err')}</div></section>`;
+  return h;
+}
+const M_ITEMS=['一、原(物)料及產品項目缺漏與否','二、原(物)料及產品產量查核','三、其他相關資料'];
+function buildFormB(){
+  document.getElementById('mSumCell').innerHTML=['符合','不符合','其他'].map(v=>`<div>${ck('summary',v,v)}</div>`).join('');
+  let h=`<colgroup><col><col style="width:11%"><col style="width:11%"><col style="width:11%"></colgroup>
+  <thead><tr><th rowspan="2">查核項目</th><th colspan="3">查核結果</th></tr><tr><th>無誤</th><th>更正</th><th>待定</th></tr></thead><tbody>`;
+  M_ITEMS.forEach((it,i)=>{h+=`<tr><td>${it}</td>${['無誤','更正','待定'].map(v=>`<td class="tap">${ck('m_r'+i,v)}</td>`).join('')}</tr>`;});
+  h+=`<tr><td>四、排放量申報計算方式及結果查核</td><td colspan="3" class="ctr">※註</td></tr>
+  <tr><th colspan="4">更正或待定項目說明</th></tr>
+  <tr><td colspan="4" class="c-note"><div class="ed lined" contenteditable="true" data-k="fixnote"></div></td></tr></tbody>`;
+  document.getElementById('mTable').innerHTML=h;
+}
+/* 表單 C 第 2 頁：6 欄格線（依原檔欄線位置），各列再用 colspan 合併 */
+const C_NUMS=['一','二','三','四','五'];
+function buildFormC(){
+  document.getElementById('cSumCell').innerHTML=['符合','不符合','停工或暫時停工','其他'].map(v=>`<div>${ck('summary',v,v)}</div>`).join('');
+  const inp=(k,cls)=>cls?`<span class="ul"><input class="f ${cls}" data-k="${k}" autocomplete="off"></span>`:`<input class="f fill" data-k="${k}" autocomplete="off">`;
+  let h=`<colgroup><col style="width:8.84%"><col style="width:6.16%"><col style="width:24.6%"><col style="width:22.84%"><col style="width:15.54%"><col></colgroup><tbody>
+  <tr class="r-h1"><td colspan="6">一、基本資料描述</td></tr>
+  <tr class="r-b"><td colspan="2">發文字號</td><td colspan="2">${inp('c_dno')}</td><td>發文日期</td><td>${inp('c_ddate')}</td></tr>
+  <tr class="r-b"><td colspan="2">工廠名稱</td><td colspan="2">${inp('fname')}</td><td>管制編號</td><td>${inp('cno')}</td></tr>
+  <tr class="r-b"><td colspan="2">製程名稱</td><td colspan="2">${inp('c_pname')}</td><td>製程編號</td><td>${inp('c_pno')}</td></tr>
+  <tr class="r-h2"><td colspan="6">二、申請自廠係數建置流程描述</td></tr>
+  <tr><td colspan="6" class="big c-note"><div class="ed c-box" contenteditable="true" data-k="c_flow"></div></td></tr>
+  <tr class="r-3"><td colspan="6">三、審查內容<div class="c-ir">${ck('c_ef',undefined,'有對應之公告排放係數：公告係數值：')}${inp('c_efv','u ef')}</div></td></tr>
+  <tr class="r-ih"><td>項次</td><td colspan="2">檢附文件<br>(請勾選並填寫)</td><td colspan="3" class="ctr">審查意見</td></tr>`;
+  C_NUMS.forEach((n,i)=>{
+    h+=`<tr class="r-it"><td>(${n})</td><td colspan="2" class="doc">${ck('c_doc'+i,undefined,'申請書')}<div class="c-ir">申請項目：${inp('c_item'+i,'u it')}</div></td><td colspan="3" class="c-note"><div class="ed c-rev" contenteditable="true" data-k="c_rev${i}"></div></td></tr>`;
+  });
+  h+=`<tr class="r-h4"><td colspan="6">四、查核結果</td></tr>
+  <tr><td colspan="6" class="big c-note"><div class="ed c-box" contenteditable="true" data-k="c_result"></div></td></tr></tbody>`;
+  document.getElementById('cTable').innerHTML=h;
+}
+function buildAll(){
+  buildFormB();buildFormC();
+  document.getElementById('selCell').innerHTML=SELS.map(s=>`<div>${ck(s[0],undefined,s[1])}</div>`).join('');
+  document.getElementById('sumCell').innerHTML=['符合','不符合','其他'].map(v=>`<div>${ck('summary',v,v)}</div>`).join('');
+  document.getElementById('p2wrap').innerHTML=buildP2();
+  let h='';
+  for(const t of TABLES) for(const p of t.pages)
+    h+=`<section class="page" data-table="${t.id}" data-sec="${p.secs[0].id}"><div class="ver">版本：${t.ver}</div><h2 class="tt">${p.title}</h2>${p.secs.map(s=>renderSection(t,s)).join('')}</section>`;
+  document.getElementById('tables').innerHTML=h;
+}
+
+/* ---------- 狀態與儲存 ---------- */
+/* 三種表單：各自的畫面、內容（state）、編輯中的雲端紀錄（cur）分開保存；
+   共用欄位 key（cno、fname、dy/dm/dd、summary、fixnote、sig_a/sig_b）各存在自己的 state 裡，互不影響 */
+const FORMS={
+  apcf:{label:'空污費現場查核作業記錄表',ver:'CA111V1',suffix:'-空污費查核表單',root:'formA',ls:'apcf-audit-CA111V1',lsc:'apcf-current'},
+  emis:{label:'排放量申報現場查核紀錄表',ver:'CM109V2',suffix:'-排放量申報查核表單',root:'formB',ls:'apcf-audit-CM109V2',lsc:'apcf-current-CM109V2'},
+  sef:{label:'自廠係數現場查核記錄表',ver:'VOC-SEF',suffix:'-自廠係數查核表單',root:'formC',ls:'apcf-audit-SEF',lsc:'apcf-current-SEF'}
+};
+const SIG_KEYS=['sig_a','sig_b','sig_c'];
+const formOf=x=>FORMS[x]?x:'apcf';
+let FORM='apcf';
+try{FORM=formOf(localStorage.getItem('apcf-form'));}catch(e){}
+const LSF=()=>FORMS[FORM].ls;
+const newCur=()=>({id:null,sigs:{},createdAt:null,createdBy:null});
+let state={},cur=newCur(),dirty=false;
+const dirtyBy={};
+function loadFormState(){
+  state={};cur=newCur();
+  try{state=JSON.parse(localStorage.getItem(FORMS[FORM].ls)||'{}')||{};}catch(e){state={};}
+  try{const c=JSON.parse(localStorage.getItem(FORMS[FORM].lsc)||'null');if(c&&typeof c==='object') cur=Object.assign(newCur(),c);}catch(e){}
+  dirty=!!dirtyBy[FORM];
+}
+loadFormState();
+let saveTimer=null;
+function saveCur(){try{localStorage.setItem(FORMS[FORM].lsc,JSON.stringify(cur));}catch(e){}}
+function flushLocal(){
+  clearTimeout(saveTimer);saveTimer=null;
+  try{localStorage.setItem(LSF(),JSON.stringify(state));}catch(e){}
+}
+function save(markDirty){
+  if(markDirty!==false){dirty=true;dirtyBy[FORM]=true;renderCurLabel();}
+  else{dirtyBy[FORM]=dirty;}
+  clearTimeout(saveTimer);
+  saveTimer=setTimeout(()=>{
+    try{localStorage.setItem(LSF(),JSON.stringify(state));
+      const d=new Date();setStatus(`已自動暫存 ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`);}
+    catch(e){setStatus('自動儲存失敗，請用「儲存檔案」');}
+  },300);
+}
+/* 切換表單：先把目前表單存到本機，再載入另一張 */
+function showForm(){
+  for(const k in FORMS) document.getElementById(FORMS[k].root).hidden=(k!==FORM);
+  document.getElementById('formSel').value=FORM;
+  document.title=FORMS[FORM].label;
+}
+function switchForm(f){
+  f=formOf(f);
+  if(f===FORM){showForm();return;}
+  flushLocal();saveCur();dirtyBy[FORM]=dirty;
+  FORM=f;try{localStorage.setItem('apcf-form',FORM);}catch(e){}
+  loadFormState();
+  showForm();apply();
+  sigs.forEach(s=>s.resize());
+  renderCurLabel();renderForms();
+  setStatus('已切換到：'+FORMS[FORM].label);
+}
+/* 目前表單中可見的頁面 */
+const activePages=()=>[...document.getElementById(FORMS[FORM].root).querySelectorAll('.page')].filter(p=>!p.hidden);
+function setStatus(s){document.getElementById('status').textContent=s;}
+
+/* 表一～表三「查核內容」勾選框：點 1 下打勾(v)、2 下打叉(x)、3 下清空；舊資料的 true 視為打勾 */
+const TRI_RE=/^t[123]_[a-z]_\d+_c$/;
+const triVal=s=>s===true||s==='v'?'v':s==='x'?'x':'';
+const triNext=s=>({'':'v',v:'x',x:''})[triVal(s)];
+function refreshCk(){
+  document.querySelectorAll('.ck').forEach(el=>{
+    const k=el.dataset.k,s=state[k];
+    if(el.dataset.v===undefined&&TRI_RE.test(k)){
+      const t=triVal(s);
+      el.classList.toggle('on',t==='v');el.classList.toggle('x',t==='x');
+      return;
+    }
+    el.classList.toggle('on',el.dataset.v!==undefined?s===el.dataset.v:!!s);
+  });
+}
+/* 「免查」連動：表一 二、三、四 與表三 三 的標題「□…免查」勾選時，清空該項的查核內容與查核結果；
+   反之查核內容或查核結果有勾選時，取消該項的免查 */
+const EXEMPT_SECS=['t1_b','t1_c','t1_d','t3_c'];
+function linkExempt(k){
+  for(const sec of EXEMPT_SECS){
+    const ex=sec+'_h_1';
+    if(k===ex){
+      if(state[ex]) Object.keys(state).forEach(x=>{if(new RegExp('^'+sec+'_\\d+_(c|r)$').test(x)) state[x]='';});
+      return;
+    }
+    if(new RegExp('^'+sec+'_\\d+_(c|r)$').test(k)){
+      /* 查核結果有勾、或查核內容「打勾」才取消免查；打叉（不查）與免查不衝突 */
+      if(k.endsWith('_r')?state[k]:triVal(state[k])==='v') state[ex]=false;
+      return;
+    }
+  }
+}
+/* 第 2 頁表二各項勾「免查」時，隱藏後面對應的表二分析表（一～九 依序對應 a～i） */
+const T2_SECS='abcdefghi';
+function updateVis(){
+  let any=false;
+  for(const n of [1,2,3]){
+    const on=!!state['sel_'+n];any=any||on;
+    document.querySelectorAll(`.page[data-table="${n}"]`).forEach(p=>{
+      let hide=!on;
+      if(!hide&&n===2&&p.dataset.sec){const i=T2_SECS.indexOf(p.dataset.sec);if(i>=0&&state['sum2_'+i]==='免查') hide=true;}
+      p.hidden=hide;
+    });
+  }
+  document.getElementById('selHint').hidden=any;
+}
+/* 自廠係數表的空格較短（例：文號），字太多時自動縮小字級，讓 PDF 上看得到全部內容 */
+function fitInput(el){
+  if(!el.closest('#formC')) return;
+  el.style.fontSize='';
+  if(!el.clientWidth) return;
+  let fs=parseFloat(getComputedStyle(el).fontSize);
+  while(el.scrollWidth>el.clientWidth+1&&fs>10){fs-=1;el.style.fontSize=fs+'px';}
+}
+function apply(){
+  refreshCk();
+  document.querySelectorAll('input[data-k]').forEach(el=>{el.value=state[el.dataset.k]||'';fitInput(el);});
+  document.querySelectorAll('.ed[data-k]').forEach(el=>el.textContent=state[el.dataset.k]||'');
+  sigs.forEach(s=>s.load());
+  updateVis();
+}
+
+/* ---------- 事件 ---------- */
+document.addEventListener('click',e=>{
+  let el=e.target.closest('.ck');
+  if(!el){const td=e.target.closest('td.tap');if(td) el=td.querySelector('.ck');}
+  if(el){
+    const k=el.dataset.k,v=el.dataset.v;
+    if(v!==undefined) state[k]=(state[k]===v?'':v);
+    else if(TRI_RE.test(k)) state[k]=triNext(state[k]);
+    else state[k]=!state[k];
+    linkExempt(k);
+    refreshCk();
+    if(k.startsWith('sel_')||k.startsWith('sum2_')) updateVis();
+    save();return;
+  }
+  const note=e.target.closest('td.c-note');
+  if(note&&!e.target.closest('.ed,input')){
+    const ed=note.querySelector('.ed');
+    if(ed){ed.focus();const r=document.createRange();r.selectNodeContents(ed);r.collapse(false);const s=getSelection();s.removeAllRanges();s.addRange(r);}
+  }
+});
+document.addEventListener('input',e=>{
+  const el=e.target;
+  if(el.matches('input[data-k]')){
+    state[el.dataset.k]=el.value;
+    /* 同一張表單裡同一個欄位出現兩次（例：自廠係數表第 1、2 頁的管制編號、場所名稱）時同步顯示 */
+    document.getElementById(FORMS[FORM].root).querySelectorAll(`input[data-k="${el.dataset.k}"]`).forEach(o=>{if(o!==el) o.value=el.value;fitInput(o);});
+    save();
+  }
+  else if(el.matches('.ed[data-k]')){state[el.dataset.k]=el.innerText;save();}
+});
+document.addEventListener('paste',e=>{
+  if(e.target.closest&&e.target.closest('.ed')){
+    e.preventDefault();
+    document.execCommand('insertText',false,(e.clipboardData||window.clipboardData).getData('text/plain'));
+  }
+});
+
+/* ---------- 簽名板 ---------- */
+function Sig(wrap){
+  const k=wrap.dataset.k,c=wrap.querySelector('canvas'),img=wrap.querySelector('img');
+  let ctx=null,w=0,h=0,drawing=false,penSeen=false,last=null;
+  function resize(){
+    const r=c.getBoundingClientRect();if(!r.width) return;
+    const d=window.devicePixelRatio||1;w=r.width;h=r.height;
+    c.width=Math.round(w*d);c.height=Math.round(h*d);
+    ctx=c.getContext('2d');ctx.setTransform(d,0,0,d,0,0);
+    ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle='#000';ctx.fillStyle='#000';
+    load();
+  }
+  function load(){
+    const src=state[k];
+    wrap.classList.toggle('has',!!src);
+    if(src) img.src=src; else img.removeAttribute('src');
+    if(!ctx) return;
+    ctx.clearRect(0,0,w,h);
+    if(src){const im=new Image();im.onload=()=>ctx.drawImage(im,0,0,w,h);im.src=src;}
+  }
+  const pos=e=>{const r=c.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top};};
+  const lw=e=>e.pointerType==='pen'?0.8+(e.pressure||0.5)*3:2.2;
+  c.addEventListener('pointerdown',e=>{
+    if(e.pointerType==='pen') penSeen=true;
+    else if(e.pointerType==='touch'&&penSeen) return;   // 已使用 Apple Pencil 時忽略手掌觸控
+    if(!ctx) resize();
+    e.preventDefault();c.setPointerCapture(e.pointerId);
+    drawing=true;last=pos(e);
+    ctx.beginPath();ctx.arc(last.x,last.y,lw(e)/2,0,Math.PI*2);ctx.fill();
+    wrap.classList.add('has');
+  });
+  c.addEventListener('pointermove',e=>{
+    if(!drawing) return;e.preventDefault();
+    let evs=e.getCoalescedEvents?e.getCoalescedEvents():[];if(!evs.length) evs=[e];
+    for(const ev of evs){const p=pos(ev);ctx.lineWidth=lw(ev);ctx.beginPath();ctx.moveTo(last.x,last.y);ctx.lineTo(p.x,p.y);ctx.stroke();last=p;}
+  });
+  const end=()=>{if(!drawing) return;drawing=false;state[k]=c.toDataURL('image/png');img.src=state[k];save();};
+  c.addEventListener('pointerup',end);c.addEventListener('pointercancel',end);
+  wrap.querySelector('.clr').addEventListener('click',()=>{state[k]='';load();save();});
+  return{resize,load};
+}
+
+/* ---------- 本機資料（IndexedDB）＋ Google Drive 同步 ---------- */
+/* 查核紀錄、PDF、簽名都先存在這台 iPad（離線也能用）；
+   連接 Google Drive 後，查核紀錄以 JSON 檔同步到 Drive 的資料夾，3 台 iPad 共用；PDF 按「上傳」才傳到 Drive。 */
+const CFG=Object.assign({googleClientId:'',redirectUri:'',dataFolder:'空污費查核_紀錄資料',defaultDrivePath:'空污費查核'},window.APP_CONFIG||{});
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let forms=[],pdfs=[];
+const selPdf=new Set();
+const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const pad=n=>String(n).padStart(2,'0');
+function fmtTime(ms){if(!ms) return '';const d=new Date(ms);return `${d.getFullYear()}/${pad(d.getMonth()+1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;}
+const errMsg=e=>(e&&e.message)||String(e);
+function info(msg){return ask(msg,'知道了',true);}
+function setNote(id,t){document.getElementById(id).textContent=t;}
+const lsGet=(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:v;}catch(e){return d;}};
+const lsSet=(k,v)=>{try{if(v==null) localStorage.removeItem(k);else localStorage.setItem(k,v);}catch(e){}};
+
+/* 裝置名稱：顯示「最後儲存 · iPad-1」，方便知道是哪台 iPad 存的 */
+let myId=lsGet('apcf-device','')||'未命名 iPad';
+
+/* IndexedDB：forms（查核紀錄）、pdfs（PDF 清單）、blobs（PDF 檔內容）。檔案存成 ArrayBuffer，iPad 上最穩定 */
+let idbP=null;
+function idb(){
+  if(!idbP) idbP=new Promise((res,rej)=>{
+    const r=indexedDB.open('apcf-audit',1);
+    r.onupgradeneeded=()=>{const d=r.result;for(const s of ['forms','pdfs','blobs']) if(!d.objectStoreNames.contains(s)) d.createObjectStore(s);};
+    r.onsuccess=()=>res(r.result);
+    r.onerror=()=>{idbP=null;rej(new Error('無法開啟這台 iPad 的儲存空間（請確認不是無痕瀏覽）'));};
+  });
+  return idbP;
+}
+async function tx(store,mode,fn){
+  const d=await idb();
+  return new Promise((res,rej)=>{
+    const t=d.transaction(store,mode),r=fn(t.objectStore(store));let out;
+    if(r) r.onsuccess=()=>{out=r.result;};
+    t.oncomplete=()=>res(out);
+    t.onerror=t.onabort=()=>rej(new Error((t.error&&t.error.name==='QuotaExceededError')?'iPad 儲存空間不足，請刪除部分 PDF':'本機儲存失敗'));
+  });
+}
+const dbGet=(s,k)=>tx(s,'readonly',st=>st.get(k));
+const dbPut=(s,k,v)=>tx(s,'readwrite',st=>st.put(v,k));
+const dbDel=(s,k)=>tx(s,'readwrite',st=>st.delete(k));
+const dbAll=s=>tx(s,'readonly',st=>st.getAll());
+async function putBlob(blob){const id=newId();await dbPut('blobs',id,{type:blob.type,size:blob.size,buf:await blob.arrayBuffer()});return id;}
+async function getBlob(id){const v=id&&await dbGet('blobs',id);if(!v) throw new Error('這台 iPad 上找不到這份檔案');return new Blob([v.buf],{type:v.type||'application/pdf'});}
+async function delBlob(id){if(id) try{await dbDel('blobs',id);}catch(e){}}
+/* 讀最新的一筆再修改後寫回，避免同步途中蓋掉剛儲存的內容 */
+async function patchForm(id,fn){const r=await dbGet('forms',id);if(!r) return null;const o=fn(r);if(o!==false) await dbPut('forms',id,r);return r;}
+
+async function reloadLists(){
+  forms=(await dbAll('forms')).sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0));
+  pdfs=(await dbAll('pdfs')).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+  renderForms();renderPdfs();
+}
+const driveOn=()=>!!CFG.googleClientId;
+const needsSync=r=>!r.driveId||(r.updatedAt||0)>(r.syncedAt||0);
+
+function renderCurLabel(){
+  const el=document.getElementById('curLabel');if(!el) return;
+  const nm=state.fname||state.cno||'未命名',fl=`【${FORMS[FORM].label}】`;
+  if(cur.id){
+    const r=forms.find(f=>f.id===cur.id);
+    const sync=driveOn()&&r&&needsSync(r)?'，尚未同步到 Drive':'';
+    el.textContent=`${fl}編輯中：${nm}${dirty?'（有修改尚未儲存）':'（已儲存'+sync+'）'}`;
+  }
+  else el.textContent=`${fl}新表單：${state.fname||state.cno?nm:'尚未填寫'}（尚未儲存）`;
+  el.className='cur'+(dirty||!cur.id?' dirty':'');
+}
+
+function renderForms(){
+  const box=document.getElementById('formList');
+  const q=document.getElementById('formSearch').value.trim().toLowerCase();
+  const nm=f=>recName(Object.assign({},f.state,{cno:f.cno,fname:f.fname}),f.form);
+  const list=forms.filter(f=>!q||nm(f).toLowerCase().includes(q)||String(f.fname||'').toLowerCase().includes(q)||String(f.cno||'').toLowerCase().includes(q));
+  if(!list.length){box.innerHTML=`<div class="empty">${forms.length?'找不到符合的紀錄':'還沒有儲存的查核紀錄。填好表單後按上方「儲存檔案」。'}</div>`;return;}
+  box.innerHTML=list.map(f=>{
+    const fm=formOf(f.form);
+    const tb=fm==='apcf'?(Array.isArray(f.tables)?f.tables:[]).map(n=>'表'+['','一','二','三'][n]||'').join('、'):'';
+    const isCur=fm===FORM&&f.id===cur.id;
+    return `<div class="row${isCur?' cur':''}"><div class="main"><div class="t">${esc(nm(f))}<span class="tag ${fm==='emis'?'fe':fm==='sef'?'fs':'fa'}">${esc(FORMS[fm].label)}</span>${isCur?'<span class="tag">編輯中</span>':''}${driveOn()&&needsSync(f)?'<span class="tag wait">未同步</span>':''}</div>
+    <div class="m">${esc(f.fname||'（未填場所名稱）')} · ${esc(f.cno||'無管制編號')}${f.date?' · 查核日期 '+esc(f.date):''}${tb?' · '+esc(tb):''}</div>
+    <div class="m">最後儲存 ${esc(fmtTime(f.updatedAt))}${f.updatedBy?' · '+esc(f.updatedBy):''}</div></div>
+    <div class="acts"><button type="button" class="pri" data-act="open" data-id="${esc(f.id)}">開啟</button><button type="button" class="del" data-act="del" data-id="${esc(f.id)}">刪除</button></div></div>`;
+  }).join('');
+}
+function visiblePdfs(){
+  const q=document.getElementById('pdfSearch').value.trim().toLowerCase().replace(/\s+/g,'');
+  if(!q) return pdfs;
+  return pdfs.filter(p=>[p.filename,p.fname,p.cno].some(v=>String(v||'').toLowerCase().replace(/\s+/g,'').includes(q)));
+}
+function renderPdfs(){
+  const box=document.getElementById('pdfList');
+  for(const id of [...selPdf]) if(!pdfs.find(p=>p.id===id)) selPdf.delete(id);
+  document.getElementById('btnBatch').textContent=selPdf.size?`批次上傳（${selPdf.size}）`:'批次上傳';
+  const vis=visiblePdfs();
+  document.getElementById('pdfAll').checked=vis.length>0&&vis.every(p=>selPdf.has(p.id));
+  if(!pdfs.length){box.innerHTML='<div class="empty">還沒有 PDF。按上方「產出 PDF」後會存到這裡。</div>';return;}
+  if(!vis.length){box.innerHTML='<div class="empty">找不到符合的 PDF</div>';return;}
+  box.innerHTML=vis.map(p=>{
+    const up=(p.drive&&p.drive.at?`<span class="tag ok">已上傳 ${esc(fmtTime(p.drive.at))}</span>`:'<span class="tag">未上傳</span>')+(p.replacedAt?`<span class="tag">已覆蓋 ${esc(fmtTime(p.replacedAt))}</span>`:'');
+    return `<div class="row"><input type="checkbox" data-sel="${esc(p.id)}"${selPdf.has(p.id)?' checked':''} aria-label="選取"><div class="main"><div class="t">${esc(p.filename||'查核表.pdf')}${up}</div>
+    <div class="m">${esc(fmtTime(p.createdAt))}${p.sizeBytes?' · '+(p.sizeBytes<1048576?Math.max(1,Math.round(p.sizeBytes/1024))+' KB':(p.sizeBytes/1048576).toFixed(1)+' MB'):''}${p.createdBy?' · '+esc(p.createdBy):''}${p.drive&&p.drive.path?' · '+esc(p.drive.path):''}</div></div>
+    <div class="acts"><button type="button" data-act="pv" data-id="${esc(p.id)}">預覽</button><button type="button" data-act="dl" data-id="${esc(p.id)}">${IS_IOS?'分享／存檔':'下載'}</button><button type="button" class="pri" data-act="up" data-id="${esc(p.id)}">上傳</button><button type="button" class="del" data-act="pdel" data-id="${esc(p.id)}">刪除</button></div></div>`;
+  }).join('');
+}
+
+/* 儲存查核紀錄（含簽名）到這台 iPad，之後自動同步到 Drive */
+let saving=false;
+async function saveRecord(silent){
+  if(saving) return cur.id;
+  saving=true;
+  try{
+    const now=Date.now(),id=cur.id||newId();
+    const old=(await dbGet('forms',id))||{};
+    const rec=Object.assign({},old,{id,form:FORM,cno:state.cno||'',fname:state.fname||'',season:state.season||'',
+      date:[state.dy,state.dm,state.dd].filter(Boolean).join('/'),
+      tables:FORM==='apcf'?[1,2,3].filter(n=>state['sel_'+n]):[],state:JSON.parse(JSON.stringify(state)),
+      createdAt:old.createdAt||cur.createdAt||now,createdBy:old.createdBy||cur.createdBy||myId,updatedAt:now,updatedBy:myId});
+    await dbPut('forms',id,rec);
+    cur.id=id;cur.createdAt=rec.createdAt;cur.createdBy=rec.createdBy;saveCur();
+    dirty=false;dirtyBy[FORM]=false;
+    await reloadLists();renderCurLabel();
+    setStatus('已儲存 '+fmtTime(now).slice(11));
+    autoSync();
+    return id;
+  }catch(e){
+    setStatus('儲存失敗');
+    if(!silent) info('儲存失敗：'+errMsg(e));
+    return null;
+  }finally{saving=false;}
+}
+async function openRecord(id){
+  const meta=forms.find(x=>x.id===id);
+  if(meta&&formOf(meta.form)!==FORM) switchForm(meta.form);
+  if(dirty&&!(await ask('畫面上的表單有修改尚未儲存，開啟其他紀錄會取代目前內容。要繼續嗎？','繼續開啟'))) return;
+  try{
+    const d=await dbGet('forms',id);
+    if(!d){info('找不到這筆紀錄，可能已被刪除。');return;}
+    state=JSON.parse(JSON.stringify(d.state&&typeof d.state==='object'?d.state:{}));
+    cur={id,sigs:{},createdAt:d.createdAt||null,createdBy:d.createdBy||null};saveCur();
+    dirty=false;apply();save(false);renderCurLabel();renderForms();
+    const fp=activePages()[0];if(fp) fp.scrollIntoView({behavior:'smooth'});
+    setStatus('已開啟：'+(d.fname||d.cno||'未命名'));
+  }catch(e){info('開啟失敗：'+errMsg(e));}
+}
+function pendingDeletes(){try{const a=JSON.parse(lsGet('apcf-pending-del','[]'));return Array.isArray(a)?a:[];}catch(e){return [];}}
+function queueRemoteDelete(fileId){const a=pendingDeletes();if(!a.includes(fileId)) a.push(fileId);lsSet('apcf-pending-del',JSON.stringify(a));}
+async function deleteRecord(id){
+  const f=forms.find(x=>x.id===id);
+  if(!(await ask(`確定刪除查核紀錄「${(f&&(f.fname||f.cno))||'未命名'}」？刪除後無法復原（已產出的 PDF 不受影響）。`+(driveOn()?'\n\n其他 iPad 下次同步時也會一併刪除。':''),'刪除'))) return;
+  try{
+    await dbDel('forms',id);
+    if(f&&f.driveId) queueRemoteDelete(f.driveId);
+    if(cur.id===id){cur=newCur();saveCur();dirty=true;dirtyBy[FORM]=true;}
+    await reloadLists();renderCurLabel();
+    setStatus('已刪除紀錄');
+    autoSync();
+  }catch(e){info('刪除失敗：'+errMsg(e));}
+}
+/* 同一份查核紀錄（或同檔名）已經有 PDF 時，先問要覆蓋還是另存新檔 */
+function samePdfs(name){
+  return pdfs.filter(p=>(cur.id&&p.formId===cur.id)||p.filename===name)
+    .sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+}
+function uniquePdfName(name){
+  const names=new Set(pdfs.map(p=>p.filename));
+  if(!names.has(name)) return name;
+  const base=name.replace(/\.pdf$/i,'');let n=2;
+  while(names.has(`${base}(${n}).pdf`)) n++;
+  return `${base}(${n}).pdf`;
+}
+async function askPdfMode(name){
+  const ex=samePdfs(name);
+  if(!ex.length) return {mode:'new'};
+  const old=ex[0];
+  const v=await choose(`這份查核紀錄已經有 PDF：\n「${old.filename||'查核表.pdf'}」（${fmtTime(old.createdAt)}）\n\n要覆蓋舊檔，還是另外產出一份新的 PDF？`+(old.drive&&old.drive.at?'\n\n（舊檔已上傳到 Google Drive；覆蓋後再按「上傳」，Drive 上的舊檔會移到垃圾桶。）':''),
+    [{v:null,label:'取消'},{v:'new',label:'另存新檔'},{v:'over',label:'覆蓋舊檔',cls:'danger'}]);
+  if(!v) return null;
+  return v==='over'?{mode:'over',old}:{mode:'new'};
+}
+async function storePdf(blob,name,plan){
+  const fid=await saveRecord(true);
+  busy('正在儲存 PDF…');
+  const bid=await putBlob(blob);
+  const now=Date.now();
+  const base={blobId:bid,formId:fid||null,form:FORM,cno:state.cno||'',fname:state.fname||'',sizeBytes:blob.size,createdAt:now,createdBy:myId,drive:null};
+  const old=plan&&plan.mode==='over'?pdfs.find(p=>p.id===plan.old.id):null;
+  if(old){
+    const oldDrive=old.drive&&old.drive.fileId?{fileId:old.drive.fileId,path:old.drive.path||''}:(old.oldDrive||null);
+    await dbPut('pdfs',old.id,Object.assign({},old,base,{id:old.id,filename:name,firstCreatedAt:old.firstCreatedAt||old.createdAt||now,replacedAt:now,replacedBy:myId,oldDrive}));
+    if(old.blobId&&old.blobId!==bid) delBlob(old.blobId);
+    setStatus('已覆蓋舊的 PDF');
+  }else{
+    const id=newId();
+    await dbPut('pdfs',id,Object.assign(base,{id,filename:uniquePdfName(name)}));
+    setStatus('PDF 已儲存');
+  }
+  await reloadLists();
+  document.getElementById('cloud').open=true;
+}
+/* 預覽：在頁面內用 pdf.js 顯示（元件已存在 App 裡，離線也能用） */
+const PDFJS='lib/';
+let pdfjsP=null;
+function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('無法載入預覽元件'));document.head.appendChild(s);});}
+function loadPdfjs(){
+  if(!pdfjsP) pdfjsP=(async()=>{
+    await loadScript(PDFJS+'pdf.min.js');
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS+'pdf.worker.min.js';
+    return window.pdfjsLib;
+  })().catch(e=>{pdfjsP=null;throw e;});
+  return pdfjsP;
+}
+async function previewPdf(p){
+  busy('正在開啟預覽…');
+  let doc=null;
+  try{
+    const buf=new Uint8Array(await (await getBlob(p.blobId)).arrayBuffer());
+    const lib=await loadPdfjs();
+    doc=await lib.getDocument({data:buf}).promise;
+  }catch(e){busy('');info('預覽失敗：'+errMsg(e));return;}
+  busy('');
+  const ov=document.createElement('div');ov.className='pv';
+  const bar=document.createElement('div');bar.className='pv-bar';
+  const tt=document.createElement('span');tt.className='pv-t';tt.textContent=(p.filename||'查核表.pdf')+`（共 ${doc.numPages} 頁）`;
+  const bDl=document.createElement('button');bDl.type='button';bDl.textContent=IS_IOS?'分享／存檔':'下載';bDl.onclick=()=>downloadPdf(p);
+  const bX=document.createElement('button');bX.type='button';bX.textContent='關閉';
+  bar.append(tt,bDl,bX);
+  const body=document.createElement('div');body.className='pv-body';
+  ov.append(bar,body);document.body.appendChild(ov);
+  const urls=[];let closed=false;
+  const close=()=>{closed=true;ov.remove();urls.forEach(u=>URL.revokeObjectURL(u));try{doc.destroy();}catch(e){}document.removeEventListener('keydown',onKey);};
+  const onKey=e=>{if(e.key==='Escape') close();};
+  bX.onclick=close;document.addEventListener('keydown',onKey);
+  const w=Math.min(body.clientWidth-24,900),dpr=Math.min(window.devicePixelRatio||1,2);
+  for(let i=1;i<=doc.numPages&&!closed;i++){
+    try{
+      const page=await doc.getPage(i);
+      const vp=page.getViewport({scale:w/page.getViewport({scale:1}).width*dpr});
+      const cv=document.createElement('canvas');cv.width=Math.ceil(vp.width);cv.height=Math.ceil(vp.height);
+      await page.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;
+      if(closed) break;
+      /* 轉成圖片後釋放畫布，iPad 記憶體較少 */
+      const blob=await new Promise(res=>cv.toBlob(res,'image/png'));
+      cv.width=cv.height=0;
+      const img=document.createElement('img');img.alt=`第 ${i} 頁`;img.style.width=w+'px';
+      if(blob){const u=URL.createObjectURL(blob);urls.push(u);img.src=u;}
+      body.appendChild(img);
+      page.cleanup();
+    }catch(e){const d=document.createElement('div');d.className='pv-err';d.textContent=`第 ${i} 頁無法顯示`;body.appendChild(d);}
+  }
+}
+async function downloadPdf(p){
+  try{await saveFile(p.filename||'查核表.pdf',await getBlob(p.blobId));}
+  catch(e){info('無法取得檔案：'+errMsg(e));}
+}
+async function deletePdf(p){
+  if(!(await ask(`確定刪除「${p.filename||'這份 PDF'}」？刪除後無法復原（已上傳到 Google Drive 的檔案不受影響）。`,'刪除'))) return;
+  try{
+    await delBlob(p.blobId);
+    await dbDel('pdfs',p.id);
+    selPdf.delete(p.id);await reloadLists();setStatus('已刪除 PDF');
+  }catch(e){info('刪除失敗：'+errMsg(e));}
+}
+
+/* ---------- Google 登入（OAuth，整頁轉址，iPad 主畫面 App 最穩定）---------- */
+/* 權限只要 drive.file：App 只看得到、改得到自己建立的檔案與資料夾 */
+const G_SCOPE='https://www.googleapis.com/auth/drive.file';
+const TOKEN_KEY='apcf-gtoken';
+function gTokenInfo(){try{const t=JSON.parse(lsGet(TOKEN_KEY,'null'));if(t&&t.token&&t.exp>Date.now()+60000) return t;}catch(e){}return null;}
+const gToken=()=>{const t=gTokenInfo();return t&&t.token;};
+function redirectUri(){return CFG.redirectUri||(location.origin+location.pathname.replace(/index\.html$/,''));}
+function gSignIn(pending){
+  if(!driveOn()){info('尚未設定 Google 用戶端 ID（config.js），請先依「設定說明」完成 Google Cloud 設定。');return;}
+  if(!navigator.onLine){info('目前沒有網路，連上網路後再連接 Google Drive。填寫、儲存、產出 PDF 不需要網路。');return;}
+  flushLocal();saveCur();
+  const st=newId();
+  lsSet('apcf-oauth-state',st);
+  lsSet('apcf-oauth-pending',JSON.stringify(pending||null));
+  const q=new URLSearchParams({client_id:CFG.googleClientId,redirect_uri:redirectUri(),response_type:'token',scope:G_SCOPE,include_granted_scopes:'true',state:st});
+  location.href='https://accounts.google.com/o/oauth2/v2/auth?'+q.toString();
+}
+/* Google 登入完成後會帶著 #access_token=… 回到這個頁面 */
+function takeOAuthResult(){
+  if(!location.hash||location.hash.length<2) return null;
+  const h=new URLSearchParams(location.hash.slice(1));
+  if(!h.has('access_token')&&!h.has('error')) return null;
+  history.replaceState(null,'',location.pathname+location.search);
+  const st=lsGet('apcf-oauth-state','');lsSet('apcf-oauth-state',null);
+  let pending=null;try{pending=JSON.parse(lsGet('apcf-oauth-pending','null'));}catch(e){}
+  lsSet('apcf-oauth-pending',null);
+  if(h.get('error')) return {error:h.get('error')==='access_denied'?'您取消了 Google 授權':'Google 回報：'+h.get('error')};
+  if(!st||h.get('state')!==st) return {error:'登入驗證失敗，請再連接一次'};
+  lsSet(TOKEN_KEY,JSON.stringify({token:h.get('access_token'),exp:Date.now()+(+h.get('expires_in')||3600)*1000}));
+  return {ok:true,pending};
+}
+function gSignOut(){lsSet(TOKEN_KEY,null);renderG();}
+let gMsg='';
+function renderG(msg){
+  if(msg!==undefined) gMsg=msg;
+  const el=document.getElementById('gState'),bG=document.getElementById('btnG'),bS=document.getElementById('btnSync');
+  if(!driveOn()){el.textContent='Google Drive：尚未設定（目前只存在這台 iPad）';bG.hidden=true;bS.hidden=true;return;}
+  const t=gTokenInfo(),last=+lsGet('apcf-last-sync','0');
+  const lastTxt=last?`，上次同步 ${fmtTime(last).slice(5)}`:'';
+  if(gMsg) el.textContent='Google Drive：'+gMsg;
+  else if(t) el.textContent=`Google Drive：已連接（約 ${Math.max(1,Math.round((t.exp-Date.now())/60000))} 分鐘後需重新連接）${lastTxt}`;
+  else el.textContent=`Google Drive：未連接${lastTxt}`;
+  el.className='gst'+(t?' on':'');
+  bG.textContent=t?'中斷連接':'連接 Google Drive';
+  bS.hidden=false;bS.disabled=syncing;
+}
+setInterval(()=>{if(!document.hidden&&driveOn()) renderG();},60000);
+
+/* ---------- Google Drive REST API ---------- */
+const FOLDER_MIME='application/vnd.google-apps.folder';
+/* apiBase 只供測試時改用模擬伺服器；正式使用一律是 Google */
+const DAPI_=()=>(CFG.apiBase||'https://www.googleapis.com')+'/drive/v3/files',UAPI_=()=>(CFG.apiBase||'https://www.googleapis.com')+'/upload/drive/v3/files';
+function DriveError(status,message){const e=new Error(message);e.status=status;return e;}
+const NEED_AUTH='need_auth';
+async function gFetch(url,opts){
+  const t=gToken();if(!t) throw DriveError(401,NEED_AUTH);
+  opts=Object.assign({},opts);opts.headers=Object.assign({Authorization:'Bearer '+t},opts.headers||{});
+  let r;
+  try{r=await fetch(url,opts);}catch(e){throw DriveError(0,'無法連線到 Google Drive，請確認網路');}
+  if(r.status===401){gSignOut();throw DriveError(401,NEED_AUTH);}
+  if(!r.ok){
+    let m='';try{const j=await r.json();m=(j.error&&j.error.message)||'';}catch(e){}
+    throw DriveError(r.status,`Google Drive 回應錯誤（${r.status}${m?'：'+m:''}）`);
+  }
+  return r;
+}
+const qStr=s=>"'"+String(s).replace(/\\/g,'\\\\').replace(/'/g,"\\'")+"'";
+async function dList(q,fields){
+  let out=[],pt='';
+  do{
+    const p=new URLSearchParams({q,fields:`nextPageToken,files(${fields})`,pageSize:'1000',spaces:'drive',orderBy:'createdTime'});
+    if(pt) p.set('pageToken',pt);
+    const j=await (await gFetch(DAPI_()+'?'+p.toString())).json();
+    out=out.concat(j.files||[]);pt=j.nextPageToken||'';
+  }while(pt);
+  return out;
+}
+async function dCreateFolder(name,parent){
+  const r=await gFetch(DAPI_()+'?fields=id',{method:'POST',headers:{'Content-Type':'application/json; charset=UTF-8'},body:JSON.stringify({name,mimeType:FOLDER_MIME,parents:[parent]})});
+  return (await r.json()).id;
+}
+/* 上傳（新檔）或更新內容（有 fileId 時）；metadata 與檔案一起送出 */
+async function dUpload(meta,blob,fileId){
+  const b='apcf'+newId();
+  const body=new Blob([`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n`,JSON.stringify(meta),`\r\n--${b}\r\nContent-Type: ${blob.type||'application/octet-stream'}\r\n\r\n`,blob,`\r\n--${b}--`]);
+  const r=await gFetch((fileId?UAPI_()+'/'+encodeURIComponent(fileId):UAPI_())+'?uploadType=multipart&fields=id',{method:fileId?'PATCH':'POST',headers:{'Content-Type':'multipart/related; boundary='+b},body});
+  return (await r.json()).id;
+}
+async function dTrash(id){await gFetch(DAPI_()+'/'+encodeURIComponent(id),{method:'PATCH',headers:{'Content-Type':'application/json; charset=UTF-8'},body:JSON.stringify({trashed:true})});}
+async function dDownload(id){return (await gFetch(DAPI_()+'/'+encodeURIComponent(id)+'?alt=media')).text();}
+
+/* 依路徑逐層找資料夾，沒有就建立。同名資料夾有好幾個時一律選最早建立的，3 台 iPad 都會選到同一個 */
+const folderCache=new Map();
+async function ensureFolder(path){
+  if(/^https?:\/\//i.test(path)) throw new Error('請填資料夾名稱（例如：空污費查核/2026Q4），不要貼網址。App 只能使用自己建立的資料夾，第一次上傳時會自動建立。');
+  const segs=path.split(/[\\/]+/).map(s=>s.trim()).filter(Boolean);
+  if(!segs.length) throw new Error('請填寫資料夾路徑');
+  let parent='root',sofar='';
+  for(const seg of segs){
+    sofar+='/'+seg;
+    if(folderCache.has(sofar)){parent=folderCache.get(sofar);continue;}
+    const list=await dList(`name = ${qStr(seg)} and mimeType = '${FOLDER_MIME}' and ${qStr(parent)} in parents and trashed = false`,'id,name,createdTime');
+    list.sort((a,b)=>String(a.createdTime||'').localeCompare(String(b.createdTime||''))||String(a.id).localeCompare(String(b.id)));
+    const id=list.length?list[0].id:await dCreateFolder(seg,parent);
+    folderCache.set(sofar,id);parent=id;
+  }
+  return parent;
+}
+
+/* ---------- PDF 上傳 ---------- */
+let uploading=false;
+async function uploadToDrive(list){
+  const path=document.getElementById('drivePath').value.trim();
+  if(!list.length){info('請先勾選要上傳的 PDF。');return;}
+  if(!driveOn()){info('尚未設定 Google Drive（config.js），目前請用「'+(IS_IOS?'分享／存檔':'下載')+'」取得 PDF。');return;}
+  if(!path){info('請先在「上傳到 Google Drive 的路徑」填寫資料夾路徑。');document.getElementById('drivePath').focus();return;}
+  if(uploading) return;
+  if(!navigator.onLine){info('目前沒有網路，連上網路後再上傳。PDF 已存在這台 iPad，不會遺失。');return;}
+  const again=list.filter(p=>p.drive&&p.drive.at);
+  if(again.length&&!(await ask(`有 ${again.length} 份 PDF 之前已上傳過。再上傳會取代 Google Drive 上的舊檔（舊檔移到垃圾桶）。要繼續嗎？`,'取代舊檔'))) return;
+  if(!gToken()){gSignIn({action:'upload',ids:list.map(p=>p.id)});return;}
+  uploading=true;
+  let ok=0,needAuth=null;const fails=[],trashFails=[];
+  try{
+    busy('正在準備 Google Drive 資料夾…');
+    let folderId;
+    try{folderId=await ensureFolder(path);}
+    catch(e){if(e.message===NEED_AUTH) needAuth=list;else info('無法使用 Google Drive 資料夾「'+path+'」：'+errMsg(e));return;}
+    for(let i=0;i<list.length;i++){
+      const p=list[i];
+      busy(`正在上傳到 Google Drive（${i+1}/${list.length}）…`);
+      try{
+        const name=p.filename||'查核表.pdf';
+        /* 同資料夾裡同檔名的舊檔（可能是別台 iPad 上傳的），上傳成功後移到垃圾桶，只留最新的一份 */
+        const same=await dList(`name = ${qStr(name)} and ${qStr(folderId)} in parents and trashed = false`,'id');
+        const fileId=await dUpload({name,mimeType:'application/pdf',parents:[folderId]},await getBlob(p.blobId));
+        ok++;
+        const olds=[...new Set([...same.map(f=>f.id),p.drive&&p.drive.fileId,p.oldDrive&&p.oldDrive.fileId].filter(x=>x&&x!==fileId))];
+        let left=null;
+        for(const oid of olds){
+          try{await dTrash(oid);}
+          catch(e){
+            if(e.status===404) continue;               // 舊檔已被刪除
+            if(e.status===403){trashFails.push(name);continue;}  // 不是 App 建立的檔案，無權移動
+            left={fileId:oid,path:(p.drive&&p.drive.path)||''}; // 暫時失敗，下次上傳再試
+          }
+        }
+        const fresh=(await dbGet('pdfs',p.id))||p;
+        await dbPut('pdfs',p.id,Object.assign({},fresh,{drive:{path,folderId,fileId,at:Date.now(),by:myId},oldDrive:left}));
+        selPdf.delete(p.id);
+      }catch(e){
+        if(e.message===NEED_AUTH){needAuth=list.slice(i);break;}
+        fails.push((p.filename||'查核表.pdf')+'：'+errMsg(e));
+      }
+    }
+  }finally{uploading=false;busy('');await reloadLists();renderG();}
+  if(needAuth){
+    if(await ask('Google Drive 的連線已過期（每次約 1 小時），需要重新連接才能繼續上傳。要現在重新連接嗎？','重新連接')) gSignIn({action:'upload',ids:needAuth.map(p=>p.id)});
+    return;
+  }
+  const tnote=trashFails.length?`\n\n以下檔案在 Drive 上有同名舊檔，但不是這個 App 上傳的，無法自動移到垃圾桶，請自行刪除：\n`+trashFails.join('\n'):'';
+  if(!fails.length){setStatus(`已上傳 ${ok} 份 PDF 到 Google Drive`);info(`已上傳 ${ok} 份 PDF 到 Google Drive「${path}」。`+tnote);}
+  else info(`上傳完成 ${ok} 份，失敗 ${fails.length} 份：\n`+fails.join('\n')+tnote);
+}
+
+/* ---------- 查核紀錄同步：Drive 上的「紀錄資料夾」每筆紀錄一個 JSON 檔 ---------- */
+/* 規則：以最後儲存時間（updatedAt）較新的為準；在一台 iPad 刪除，其他 iPad 同步時也刪除 */
+let syncing=false,syncAgain=false,syncTimer=null;
+function autoSync(){
+  if(!driveOn()||!gToken()||!navigator.onLine) {renderG();return;}
+  clearTimeout(syncTimer);syncTimer=setTimeout(()=>syncRecords(false),1200);
+}
+async function syncRecords(manual){
+  if(!driveOn()){if(manual) info('尚未設定 Google Drive（config.js）。');return;}
+  if(syncing){syncAgain=true;return;}
+  if(!navigator.onLine){if(manual) info('目前沒有網路，連上網路後再同步。資料都已存在這台 iPad，不會遺失。');return;}
+  if(!gToken()){if(manual) gSignIn({action:'sync'});return;}
+  syncing=true;renderG('同步中…');
+  let up=0,down=0,removed=0,failed=null;
+  try{
+    const fid=await ensureFolder(CFG.dataFolder);
+    /* 1. 本機刪除過的紀錄：把 Drive 上的檔案移到垃圾桶 */
+    const rest=[];
+    for(const id of pendingDeletes()){try{await dTrash(id);}catch(e){if(e.message===NEED_AUTH) throw e;if(e.status!==404&&e.status!==403) rest.push(id);}}
+    lsSet('apcf-pending-del',JSON.stringify(rest));
+    /* 2. 讀 Drive 上的紀錄清單 */
+    const remote=await dList(`${qStr(fid)} in parents and trashed = false`,'id,name,appProperties');
+    const byRid=new Map();
+    for(const f of remote){
+      const rid=f.appProperties&&f.appProperties.rid;if(!rid) continue;
+      const u=+(f.appProperties.updatedAt||0),ex=byRid.get(rid);
+      if(!ex){byRid.set(rid,{f,u});continue;}
+      /* 同一筆紀錄有兩個檔（兩台 iPad 同時第一次上傳）：留較新的 */
+      const [keep,drop]=u>ex.u?[{f,u},ex]:[ex,{f,u}];
+      byRid.set(rid,keep);try{await dTrash(drop.f.id);}catch(e){}
+    }
+    /* 3. Drive 上較新或本機沒有的紀錄：下載 */
+    for(const [rid,{f,u}] of byRid){
+      if(rest.includes(f.id)) continue;   // 這台刪除過、但 Drive 上還沒刪成功的：不要再下載回來
+      const l=await dbGet('forms',rid);
+      if(l&&(l.updatedAt||0)>=u){
+        if(l.driveId!==f.id||((l.updatedAt||0)===u&&(l.syncedAt||0)!==u)) await patchForm(rid,r=>{r.driveId=f.id;if((r.updatedAt||0)===u) r.syncedAt=u;});
+        continue;
+      }
+      let rec;try{rec=JSON.parse(await dDownload(f.id));}catch(e){if(e.message===NEED_AUTH) throw e;continue;}
+      if(!rec||rec.id!==rid) continue;
+      const now=await dbGet('forms',rid);
+      if(now&&(now.updatedAt||0)>=(rec.updatedAt||u)) continue;   // 下載途中本機剛好又儲存：保留本機
+      rec.driveId=f.id;rec.syncedAt=rec.updatedAt||u;
+      await dbPut('forms',rid,rec);down++;
+      /* 正在畫面上、而且沒有未儲存的修改：換成最新內容 */
+      if(cur.id===rid&&!dirty&&formOf(rec.form)===FORM){state=JSON.parse(JSON.stringify(rec.state||{}));apply();flushLocal();}
+    }
+    /* 4. 本機新增或修改過的紀錄：上傳；Drive 上已被刪除的：本機也刪除 */
+    for(const l of await dbAll('forms')){
+      const r=byRid.get(l.id);
+      let driveId=l.driveId;
+      if(driveId&&!r){
+        if(!needsSync(l)){
+          await dbDel('forms',l.id);removed++;
+          if(cur.id===l.id&&formOf(l.form)===FORM){cur=newCur();saveCur();dirty=true;dirtyBy[FORM]=true;}
+          continue;
+        }
+        driveId=null;   // 別台刪除了，但這台之後又改過：重新上傳
+      }
+      if(driveId&&!needsSync(l)) continue;
+      const out=Object.assign({},l);delete out.driveId;delete out.syncedAt;
+      const meta={name:recName(Object.assign({},l.state,{cno:l.cno,fname:l.fname}),l.form)+'.json',mimeType:'application/json',
+        appProperties:{rid:l.id,updatedAt:String(l.updatedAt||0),form:l.form||'apcf'}};
+      const body=new Blob([JSON.stringify(out)],{type:'application/json'});
+      let id;
+      try{id=driveId?await dUpload(meta,body,driveId):await dUpload(Object.assign({parents:[fid]},meta),body);}
+      catch(e){if(e.status===404&&driveId) id=await dUpload(Object.assign({parents:[fid]},meta),body);else throw e;}
+      await patchForm(l.id,x=>{x.driveId=id;if((x.updatedAt||0)===(l.updatedAt||0)) x.syncedAt=l.updatedAt;});
+      up++;
+    }
+    lsSet('apcf-last-sync',String(Date.now()));
+  }catch(e){failed=e;}
+  finally{syncing=false;gMsg='';await reloadLists();renderCurLabel();renderG();}
+  if(failed){
+    if(failed.message===NEED_AUTH){if(manual) gSignIn({action:'sync'});else setStatus('Google Drive 連線已過期，請按「連接 Google Drive」');}
+    else if(manual) info('同步失敗：'+errMsg(failed));
+    else setStatus('同步失敗，稍後會再試');
+  }else{
+    const parts=[up&&`上傳 ${up} 筆`,down&&`更新 ${down} 筆`,removed&&`移除 ${removed} 筆`].filter(Boolean);
+    setStatus(parts.length?'已同步：'+parts.join('、'):'已同步，沒有新的變動');
+  }
+  if(syncAgain){syncAgain=false;autoSync();}
+}
+window.addEventListener('online',()=>{renderG();autoSync();});
+window.addEventListener('offline',()=>renderG());
+document.addEventListener('visibilitychange',()=>{if(!document.hidden) autoSync();});
+
+/* 上傳路徑、裝置名稱：存在這台 iPad */
+document.getElementById('drivePath').addEventListener('input',e=>{lsSet('apcf-drive-path',e.target.value);folderCache.clear();});
+document.getElementById('drivePath').value=lsGet('apcf-drive-path',CFG.defaultDrivePath||'');
+document.getElementById('devName').addEventListener('input',e=>{const v=e.target.value.trim();lsSet('apcf-device',v||null);myId=v||'未命名 iPad';});
+document.getElementById('btnG').addEventListener('click',async()=>{
+  if(gToken()){if(await ask('要中斷 Google Drive 連線嗎？（資料仍保留在這台 iPad）','中斷連接')) gSignOut();}
+  else gSignIn({action:'sync'});
+});
+document.getElementById('btnSync').addEventListener('click',()=>syncRecords(true));
+
+document.getElementById('formSearch').addEventListener('input',renderForms);
+document.getElementById('formList').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-act]');if(!b) return;
+  if(b.dataset.act==='open') openRecord(b.dataset.id);
+  else if(b.dataset.act==='del') deleteRecord(b.dataset.id);
+});
+document.getElementById('pdfList').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-act]');if(!b) return;
+  const p=pdfs.find(x=>x.id===b.dataset.id);if(!p) return;
+  if(b.dataset.act==='pv') previewPdf(p);
+  else if(b.dataset.act==='dl') downloadPdf(p);
+  else if(b.dataset.act==='up') uploadToDrive([p]);
+  else if(b.dataset.act==='pdel') deletePdf(p);
+});
+document.getElementById('pdfList').addEventListener('change',e=>{
+  const c=e.target.closest('input[data-sel]');if(!c) return;
+  if(c.checked) selPdf.add(c.dataset.sel); else selPdf.delete(c.dataset.sel);
+  renderPdfs();
+});
+document.getElementById('pdfAll').addEventListener('change',e=>{
+  const vis=visiblePdfs();
+  if(e.target.checked) vis.forEach(p=>selPdf.add(p.id)); else vis.forEach(p=>selPdf.delete(p.id));
+  renderPdfs();
+});
+document.getElementById('pdfSearch').addEventListener('input',renderPdfs);
+document.getElementById('btnBatch').addEventListener('click',()=>uploadToDrive(pdfs.filter(p=>selPdf.has(p.id))));
+
+async function initApp(){
+  const oa=takeOAuthResult();
+  document.getElementById('devName').value=lsGet('apcf-device','');
+  try{if(navigator.storage&&navigator.storage.persist) navigator.storage.persist();}catch(e){}
+  try{await reloadLists();setNote('formsNote','');setNote('pdfsNote','');}
+  catch(e){setNote('formsNote',errMsg(e));setNote('pdfsNote',errMsg(e));}
+  renderCurLabel();renderG();
+  if(oa&&oa.error){info('Google Drive 連接失敗：'+oa.error);return;}
+  if(oa&&oa.ok){
+    const pd=oa.pending||{};
+    if(pd.action==='upload'&&Array.isArray(pd.ids)){
+      await syncRecords(false);
+      const list=pdfs.filter(p=>pd.ids.includes(p.id));
+      if(list.length) uploadToDrive(list);
+    }else syncRecords(true);
+    return;
+  }
+  autoSync();
+}
+
+/* ---------- 離線 App（Service Worker）：第一次開啟後把頁面與元件存在 iPad，沒網路也能開 ---------- */
+if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
+  const hadCtrl=!!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('sw.js').then(reg=>{
+    const bar=document.getElementById('updBar');
+    const show=()=>{if(navigator.serviceWorker.controller) bar.hidden=false;};
+    if(reg.waiting) show();
+    reg.addEventListener('updatefound',()=>{const w=reg.installing;if(w) w.addEventListener('statechange',()=>{if(w.state==='installed') show();});});
+    document.getElementById('btnUpd').addEventListener('click',()=>{flushLocal();saveCur();if(reg.waiting) reg.waiting.postMessage('skipWaiting');else location.reload();});
+    setInterval(()=>{if(navigator.onLine) reg.update().catch(()=>{});},30*60000);
+  }).catch(()=>{});
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(hadCtrl) location.reload();});
+}
+
+/* ---------- 初始化 ---------- */
+buildAll();
+showForm();
+document.getElementById('formSel').addEventListener('change',e=>switchForm(e.target.value));
+const sigs=[...document.querySelectorAll('.sig')].map(Sig);
+apply();
+sigs.forEach(s=>s.resize());
+let rzT=null;
+window.addEventListener('resize',()=>{clearTimeout(rzT);rzT=setTimeout(()=>sigs.forEach(s=>s.resize()),200);});
+
+/* ---------- 工具列 ---------- */
+const baseTitle=document.title;
+/* 預設檔名：查核日期(民國年+兩位數月日)-管制編號公私場所名稱，例如 1151207-E5600056中油 */
+/* 完整檔名再加上表單種類，例如 1151206-E5600841中鋼-空污費查核表單、1151206-E5600841中鋼-排放量申報查核表單 */
+function recName(s,form){
+  return baseName(s)+FORMS[formOf(form)].suffix;
+}
+function baseName(s){
+  s=s||{};
+  const t=v=>String(v==null?'':v).trim();
+  const p2=v=>{v=t(v);return /^\d$/.test(v)?'0'+v:v;};
+  const date=t(s.dy)&&t(s.dm)&&t(s.dd)?t(s.dy)+p2(s.dm)+p2(s.dd):[t(s.dy),p2(s.dm),p2(s.dd)].join('');
+  const who=t(s.cno)+t(s.fname);
+  const name=[date,who].filter(Boolean).join('-').replace(/[\\/:*?"<>|\s]+/g,'');
+  return name||'查核紀錄';
+}
+function fileName(){return recName(state,FORM);}
+function prepPrint(){
+  document.title=fileName();
+  const vis=activePages();
+  vis.forEach(p=>p.classList.remove('last'));
+  if(vis.length) vis[vis.length-1].classList.add('last');
+}
+window.addEventListener('beforeprint',prepPrint);
+window.addEventListener('afterprint',()=>{document.title=FORMS[FORM].label||baseTitle;});
+
+/* 存檔：iPad 用系統分享選單（可選「儲存到檔案」、AirDrop、郵件）；電腦用一般下載 */
+const IS_IOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+async function saveFile(name,blob){
+  if(IS_IOS&&navigator.canShare){
+    const file=new File([blob],name,{type:blob.type||'application/octet-stream'});
+    if(navigator.canShare({files:[file]})){
+      const share=async()=>{await navigator.share({files:[file]});setStatus('已開啟分享：'+name);};
+      try{await share();}
+      catch(e){
+        if(e&&e.name==='AbortError'){setStatus('已取消');return;}
+        /* 讀檔花了一點時間，iPad 會擋下分享視窗：再按一次按鈕即可 */
+        if(e&&e.name==='NotAllowedError'&&await ask('「'+name+'」已準備好，按「分享」後可選「儲存到檔案」或傳送。','分享')){
+          try{await share();}catch(e2){if(!(e2&&e2.name==='AbortError')) setStatus('無法分享：'+errMsg(e2));}
+        }else if(!(e&&e.name==='NotAllowedError')) setStatus('無法分享：'+errMsg(e));
+      }
+      return;
+    }
+  }
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;
+  document.body.appendChild(a);a.click();
+  setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1500);
+  setStatus('已下載 '+name);
+}
+
+/* 頁內對話框（取代被封鎖的 confirm / alert） */
+function ask(msg,okText,single){
+  return new Promise(res=>{
+    const ov=document.createElement('div');ov.className='ov';
+    ov.innerHTML='<div class="dlg"><p></p><div class="btns">'+(single?'':'<button type="button" data-a="0">取消</button>')+'<button type="button" class="'+(single?'':'danger')+'" data-a="1"></button></div></div>';
+    ov.querySelector('p').textContent=msg;ov.querySelector('button[data-a="1"]').textContent=okText||'確定';
+    ov.addEventListener('click',e=>{const b=e.target.closest('button');if(!b&&e.target!==ov) return;ov.remove();res(!!b&&b.dataset.a==='1');});
+    document.body.appendChild(ov);
+  });
+}
+/* 多個選項的對話框；點外面等同第一個選項（通常是取消） */
+function choose(msg,opts){
+  return new Promise(res=>{
+    const ov=document.createElement('div');ov.className='ov';
+    const dlg=document.createElement('div');dlg.className='dlg';
+    const p=document.createElement('p');p.textContent=msg;dlg.appendChild(p);
+    const bs=document.createElement('div');bs.className='btns';bs.style.flexWrap='wrap';
+    opts.forEach((o,i)=>{const b=document.createElement('button');b.type='button';b.textContent=o.label;if(o.cls) b.className=o.cls;b.dataset.i=i;bs.appendChild(b);});
+    dlg.appendChild(bs);ov.appendChild(dlg);
+    ov.addEventListener('click',e=>{const b=e.target.closest('button');if(!b&&e.target!==ov) return;ov.remove();res(b?opts[+b.dataset.i].v:opts[0].v);});
+    document.body.appendChild(ov);
+  });
+}
+function busy(msg){
+  let ov=document.getElementById('busyOv');
+  if(!msg){if(ov) ov.remove();return;}
+  if(!ov){ov=document.createElement('div');ov.id='busyOv';ov.className='ov';ov.innerHTML='<div class="busy"></div>';document.body.appendChild(ov);}
+  ov.firstChild.textContent=msg;
+}
+const nextFrame=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+
+/* 產生 PDF：逐頁截圖，在表格列之間分頁 */
+async function makePdf(){
+  if(!window.html2canvas||!window.jspdf){setStatus('PDF 元件尚未載入，請確認網路後再試');return;}
+  const toCloud=true;
+  let plan=null;
+  if(toCloud){plan=await askPdfMode(fileName()+'.pdf');if(!plan) return;}
+  const btn=document.getElementById('btnPdf');btn.disabled=true;
+  if(document.activeElement&&document.activeElement.blur) document.activeElement.blur();
+  busy('正在產生 PDF…');
+  document.body.classList.add('pdfmode');
+  await nextFrame();
+  try{
+    /* 先用原解析度；超過 Google Drive 可上傳的大小就降解析度重做 */
+    let blob=await renderPdf(2,'');
+    if(blob.size>PDF_MAX&&BW_OK) blob=await renderPdf(1.5,'（壓縮中）');
+    document.body.classList.remove('pdfmode');
+    const name=fileName()+'.pdf';
+    if(toCloud){await storePdf(blob,name,plan);busy('');}
+    else{busy('');await saveFile(name,blob);}
+  }catch(e){
+    setStatus('PDF 失敗：'+errMsg(e));
+    info('PDF 產生或儲存失敗：'+errMsg(e));
+  }finally{
+    document.body.classList.remove('pdfmode');busy('');btn.disabled=false;
+    sigs.forEach(s=>s.resize());
+    document.querySelectorAll('#formC input[data-k]').forEach(fitInput);
+  }
+}
+/* 黑白 1-bit PNG：文字表單檔案小很多（約為彩色 JPEG 的 1/10） */
+const PDF_MAX=700*1024;
+const BW_OK=typeof CompressionStream==='function';
+const CRC_T=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xedb88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
+function crc32(b){let c=0xffffffff;for(let i=0;i<b.length;i++)c=CRC_T[(c^b[i])&255]^(c>>>8);return (c^0xffffffff)>>>0;}
+function pngChunk(type,data){const o=new Uint8Array(12+data.length),dv=new DataView(o.buffer);dv.setUint32(0,data.length);for(let i=0;i<4;i++)o[4+i]=type.charCodeAt(i);o.set(data,8);dv.setUint32(8+data.length,crc32(o.subarray(4,8+data.length)));return o;}
+async function bwPng(cv){
+  const w=cv.width,h=cv.height,a=cv.getContext('2d').getImageData(0,0,w,h).data,rb=Math.ceil(w/8);
+  const raw=new Uint8Array((rb+1)*h);
+  for(let y=0;y<h;y++){const o=y*(rb+1)+1;for(let x=0;x<w;x++){const i=(y*w+x)*4;if(a[i]*299+a[i+1]*587+a[i+2]*114>=170000) raw[o+(x>>3)]|=0x80>>(x&7);}}
+  const z=new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
+  const ih=new Uint8Array(13),dv=new DataView(ih.buffer);dv.setUint32(0,w);dv.setUint32(4,h);ih[8]=1;ih[9]=0;
+  const parts=[new Uint8Array([137,80,78,71,13,10,26,10]),pngChunk('IHDR',ih),pngChunk('IDAT',z),pngChunk('IEND',new Uint8Array(0))];
+  const out=new Uint8Array(parts.reduce((s,p)=>s+p.length,0));let off=0;for(const p of parts){out.set(p,off);off+=p.length;}
+  return out;
+}
+/* 把一個 .page 調成剛好一張 A4：
+   內容不足 → 把可書寫的空白欄（更正說明、現場查核重點、其他建議）往下延伸到頁尾，同原檔；
+   內容超出 → 等比縮小（最小 70%）；再放不下才標記 split，改用分頁 */
+const PAGE_H=1108,MIN_FIT=0.7;
+function fitPage(pg){
+  pg.querySelectorAll('input[data-k]').forEach(fitInput);
+  const pin=document.createElement('div');pin.className='pin';
+  while(pg.firstChild) pin.appendChild(pg.firstChild);
+  pg.appendChild(pin);
+  const fills=[];
+  const undo=()=>{
+    fills.forEach(([el,v,prop])=>{if(prop==='height') el.style.height=''; else if(prop==='pos') el.style.position=v; else el.style.minHeight=v;});
+    while(pin.firstChild) pg.insertBefore(pin.firstChild,pin);
+    pin.remove();pg.classList.remove('free');
+  };
+  let h=pin.offsetHeight;
+  if(h<PAGE_H-4){
+    const rows=[...new Set([...pin.querySelectorAll('.ed.tall,.ed.xtall,.ed.lined')].map(e=>e.closest('tr')||e))];
+    if(rows.length){
+      const extra=Math.floor((PAGE_H-4-h)/rows.length);
+      rows.forEach(r=>{
+        const eds=r.matches('.ed')?[r]:[...r.querySelectorAll('.ed.tall,.ed.xtall,.ed.lined')];
+        const hs=eds.map(e=>e.offsetHeight);
+        eds.forEach((e,j)=>{fills.push([e,e.style.minHeight]);e.style.minHeight=(hs[j]+extra)+'px';});
+      });
+      h=pin.offsetHeight;
+    }else if(pg.dataset.table){
+      /* 沒有空白書寫欄的分析表（表一、表三）：同原檔，把剩餘高度平均分給各列 */
+      const trs=[...pin.querySelectorAll('table.g tbody tr')];
+      if(trs.length){
+        const extra=Math.min(40,Math.floor((PAGE_H-4-h)/trs.length));
+        const hs=trs.map(t=>t.offsetHeight);
+        trs.forEach((t,j)=>{fills.push([t,t.style.minHeight,'height']);t.style.height=(hs[j]+extra)+'px';});
+        h=pin.offsetHeight;
+      }
+    }
+  }
+  /* 橫線欄（更正或待定項目說明）：html2canvas 畫不出 repeating-linear-gradient，暫時用真的線條代替 */
+  const overlays=[];
+  pin.querySelectorAll('.ed.lined').forEach(ed=>{
+    const td=ed.parentElement,lh=parseFloat(getComputedStyle(ed).lineHeight)||30;
+    const ov=document.createElement('div');
+    ov.style.cssText=`position:absolute;left:${ed.offsetLeft}px;top:${ed.offsetTop}px;width:${ed.offsetWidth}px;height:${ed.offsetHeight}px;pointer-events:none`;
+    for(let y=lh;y<=ed.offsetHeight+0.5;y+=lh){const l=document.createElement('div');l.style.cssText=`position:absolute;left:0;right:0;top:${(y-1).toFixed(1)}px;border-top:1px solid #000`;ov.appendChild(l);}
+    fills.push([td,td.style.position,'pos']);td.style.position='relative';
+    td.appendChild(ov);overlays.push(ov);
+  });
+  let split=false;
+  if(h>PAGE_H){
+    const s=PAGE_H/h;
+    if(s>=MIN_FIT) pin.style.transform=`translateX(${((760-760*s)/2).toFixed(1)}px) scale(${s.toFixed(4)})`;
+    else{split=true;pg.classList.add('free');}
+  }
+  return {undo:()=>{overlays.forEach(o=>o.remove());pin.style.transform='';undo();},split};
+}
+async function renderPdf(scale,note){
+    const pdf=new window.jspdf.jsPDF({unit:'mm',format:'a4',orientation:'portrait',compress:true});
+    const M=10,PW=210-2*M,PH=297-2*M;
+    const pages=activePages();
+    let first=true;
+    for(let i=0;i<pages.length;i++){
+      busy(`正在產生 PDF${note}… ${i+1} / ${pages.length}`);
+      await nextFrame();
+      const pg=pages[i];
+      const fit=fitPage(pg);
+      await nextFrame();
+      let cv,cands=[],total=0;
+      try{
+        cv=await window.html2canvas(pg,{scale,backgroundColor:'#ffffff',logging:false,scrollX:-window.scrollX,scrollY:-window.scrollY});
+        if(fit.split){
+          total=pg.offsetHeight;
+          const top=pg.getBoundingClientRect().top;
+          pg.querySelectorAll('tr,h2,h3,table,.pre,.errs,.info').forEach(el=>{const r=el.getBoundingClientRect();cands.push(r.top-top,r.bottom-top);});
+          cands.sort((a,b)=>a-b);
+        }
+      }finally{fit.undo();}
+      if(!fit.split){
+        /* 一個 .page 剛好一張 A4 */
+        if(!first) pdf.addPage();
+        first=false;
+        if(BW_OK) pdf.addImage(await bwPng(cv),'PNG',M,M,PW,PH,undefined,'NONE');
+        else pdf.addImage(cv.toDataURL('image/jpeg',0.9),'JPEG',M,M,PW,PH);
+        continue;
+      }
+      /* 內容太多（縮到 70% 仍放不下）：退回在表格列之間分頁 */
+      const pxPerMm=760/PW,pageH=PH*pxPerMm;
+      let y=0;
+      while(y<total-2){
+        let end=y+pageH;
+        if(end<total){const ok=cands.filter(v=>v>y+pageH*0.3&&v<=end);if(ok.length) end=ok[ok.length-1];}
+        else end=total;
+        const sy=Math.round(y*scale),sh=Math.min(Math.round((end-y)*scale),cv.height-sy);
+        if(sh<=0) break;
+        const part=document.createElement('canvas');part.width=cv.width;part.height=sh;
+        const pc=part.getContext('2d');pc.fillStyle='#fff';pc.fillRect(0,0,part.width,sh);
+        pc.drawImage(cv,0,sy,cv.width,sh,0,0,cv.width,sh);
+        if(!first) pdf.addPage();
+        first=false;
+        if(BW_OK) pdf.addImage(await bwPng(part),'PNG',M,M,PW,sh/scale/pxPerMm,undefined,'NONE');
+        else pdf.addImage(part.toDataURL('image/jpeg',0.9),'JPEG',M,M,PW,sh/scale/pxPerMm);
+        y=end;
+      }
+    }
+    return pdf.output('blob');
+}
+document.getElementById('btnPdf').addEventListener('click',makePdf);
+document.getElementById('btnSave').addEventListener('click',async()=>{
+  const b=document.getElementById('btnSave');b.disabled=true;try{await saveRecord(false);}finally{b.disabled=false;}
+});
+const fileIn=document.getElementById('fileIn');
+document.getElementById('btnOpen').addEventListener('click',()=>fileIn.click());
+fileIn.addEventListener('change',()=>{
+  const f=fileIn.files[0];if(!f) return;
+  const rd=new FileReader();
+  rd.onload=()=>{
+    try{
+      const o=JSON.parse(rd.result);
+      const fk=Object.keys(FORMS).find(k=>FORMS[k].ver===o.form);
+      if(fk&&fk!==FORM) switchForm(fk);
+      state=o.state||o;apply();save();setStatus('已開啟 '+f.name);
+    }
+    catch(e){setStatus('檔案格式錯誤，無法開啟');}
+    fileIn.value='';
+  };
+  rd.readAsText(f);
+});
+document.getElementById('btnClear').addEventListener('click',async()=>{
+  const lb=`「${FORMS[FORM].label}」`;
+  const msg=dirty?`畫面上的${lb}有修改尚未儲存，開新表單會清除目前內容（含簽名）。要繼續嗎？`:`要開始填寫一份新的${lb}嗎？（已儲存的紀錄不受影響）`;
+  if(await ask(msg,'開新表單')){
+    state={};cur=newCur();saveCur();
+    dirty=false;apply();save(false);renderCurLabel();renderForms();
+    window.scrollTo({top:0});
+  }
+});
+initApp();
+</script>
+<script src="lib/html2canvas.min.js"></script>
+<script src="lib/jspdf.umd.min.js"></script>
+</body>
+</html>
