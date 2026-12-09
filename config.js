@@ -12,5 +12,5 @@ window.APP_CONFIG = {
   dataFolder: '空污費查核_紀錄資料',
 
   /* PDF 上傳路徑的預設值（每台 iPad 可在畫面上自行修改） */
-  defaultDrivePath: '空污費查核'
+  defaultDrivePath: '空污費查核(ipad)'
 };
