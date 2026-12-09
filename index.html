@@ -247,6 +247,18 @@ body.pdfmode #formC table.c-p2 input.f.fill{padding-top:4px}
 .gbar .dev{display:flex;align-items:center;gap:6px;font-size:13px;color:#56616d}
 .gbar .dev input{font:inherit;font-size:16px;width:8.5em;padding:6px 8px;border:1px solid #c9d0d8;border-radius:7px}
 .tag.wait{background:#fef3c7;color:#92400e}
+/* 查核紀錄、PDF 檔案：可展開／收合 */
+.sec{align-self:start}
+.cloud .sec>summary{cursor:pointer;list-style:none;margin-bottom:0;display:flex;padding:0;background:none;box-shadow:none;border-radius:0}
+.cloud .sec>summary::before{content:none}
+.sec>summary::-webkit-details-marker{display:none}
+.sec>summary h3::before{content:"▸ ";color:#56616d}
+.sec[open]>summary h3::before{content:"▾ "}
+.sec[open]>summary{margin-bottom:8px}
+.sec .cnt{font-size:13px;color:#1e40af;font-weight:600}
+.bar .bbtns{display:flex;gap:6px;flex-wrap:wrap}
+.list{max-height:460px}
+.dlg p{max-height:60vh;overflow:auto}
 .upd{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:40;display:flex;gap:12px;align-items:center;background:#1d2733;color:#fff;padding:10px 12px 10px 16px;border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.3);font-family:-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;font-size:15px}
 .upd button{font:inherit;border:0;border-radius:8px;padding:8px 14px;background:#3b82f6;color:#fff;cursor:pointer}
 
@@ -343,20 +355,21 @@ body.pdfmode .ed:focus,body.pdfmode input:focus{background:none}
     <label class="dev">這台 iPad 的名稱<input id="devName" type="text" placeholder="例如：iPad-1" autocomplete="off"></label>
   </div>
   <div class="cgrid">
-    <section class="card">
-      <div class="ch"><h3>查核紀錄</h3><span class="sub">新表單按一次「儲存檔案」建立紀錄；之後的修改會自動儲存，連接 Google Drive 時約 10 秒內同步到其他 iPad（可多台同時編輯同一筆）</span></div>
-      <input class="srch" id="formSearch" type="search" placeholder="搜尋場所名稱或管制編號">
+    <details class="card sec" id="secForms" open>
+      <summary class="ch"><h3>查核紀錄</h3><span class="cnt" id="formsCnt"></span><span class="sub">新表單按一次「儲存檔案」建立紀錄；之後的修改會自動儲存，連接 Google Drive 時約 10 秒內同步到其他 iPad（可多台同時編輯同一筆）</span></summary>
+      <input class="srch" id="formSearch" type="search" placeholder="搜尋場所名稱、管制編號或日期（例如 1151207）">
+      <div class="bar"><label class="all"><input type="checkbox" id="formAll"> 全選</label><span class="bbtns"><button type="button" id="btnBatchPdf">批次產出 PDF</button><button type="button" class="del" id="btnBatchDel">批次刪除</button></span></div>
       <div class="note" id="formsNote">讀取中…</div>
       <div class="list" id="formList"></div>
-    </section>
-    <section class="card">
-      <div class="ch"><h3>PDF 檔案</h3><span class="sub">按「產出 PDF」存在這台 iPad；按「上傳」傳到 Google Drive</span></div>
+    </details>
+    <details class="card sec" id="secPdfs" open>
+      <summary class="ch"><h3>PDF 檔案</h3><span class="cnt" id="pdfsCnt"></span><span class="sub">按「產出 PDF」存在這台 iPad；按「上傳」傳到 Google Drive</span></summary>
       <label class="pl"><span>上傳到 Google Drive 的路徑</span><input id="drivePath" type="text" placeholder="例如：空污費查核/2026Q4" autocomplete="off"></label>
       <input class="srch" id="pdfSearch" type="search" placeholder="搜尋檔名、場所名稱、管制編號或日期（例如 1151207）">
       <div class="bar"><label class="all"><input type="checkbox" id="pdfAll"> 全選</label><button type="button" id="btnBatch">批次上傳</button></div>
       <div class="note" id="pdfsNote">讀取中…</div>
       <div class="list" id="pdfList"></div>
-    </section>
+    </details>
   </div>
 </details>
 
@@ -1049,17 +1062,30 @@ function renderCurLabel(){
   el.className='cur'+(dirty||!cur.id?' dirty':'');
 }
 
+const selForm=new Set();
+const recNm=f=>recName(Object.assign({},f.state,{cno:f.cno,fname:f.fname}),f.form);
+function visibleForms(){
+  const q=document.getElementById('formSearch').value.trim().toLowerCase().replace(/\s+/g,'');
+  if(!q) return forms;
+  return forms.filter(f=>[recNm(f),f.fname,f.cno].some(v=>String(v||'').toLowerCase().replace(/\s+/g,'').includes(q)));
+}
 function renderForms(){
   const box=document.getElementById('formList');
-  const q=document.getElementById('formSearch').value.trim().toLowerCase();
-  const nm=f=>recName(Object.assign({},f.state,{cno:f.cno,fname:f.fname}),f.form);
-  const list=forms.filter(f=>!q||nm(f).toLowerCase().includes(q)||String(f.fname||'').toLowerCase().includes(q)||String(f.cno||'').toLowerCase().includes(q));
+  for(const id of [...selForm]) if(!forms.find(f=>f.id===id)) selForm.delete(id);
+  const n=selForm.size;
+  document.getElementById('btnBatchPdf').textContent=n?`批次產出 PDF（${n}）`:'批次產出 PDF';
+  document.getElementById('btnBatchDel').textContent=n?`批次刪除（${n}）`:'批次刪除';
+  document.getElementById('formsCnt').textContent=forms.length?`${forms.length} 筆`+(n?`，已選 ${n}`:''):'';
+  const list=visibleForms();
+  document.getElementById('formAll').checked=list.length>0&&list.every(f=>selForm.has(f.id));
   if(!list.length){box.innerHTML=`<div class="empty">${forms.length?'找不到符合的紀錄':'還沒有儲存的查核紀錄。填好表單後按上方「儲存檔案」。'}</div>`;return;}
+  const nm=recNm;
   box.innerHTML=list.map(f=>{
     const fm=formOf(f.form);
     const tb=fm==='apcf'?(Array.isArray(f.tables)?f.tables:[]).map(n=>'表'+['','一','二','三'][n]||'').join('、'):'';
     const isCur=fm===FORM&&f.id===cur.id;
-    return `<div class="row${isCur?' cur':''}"><div class="main"><div class="t">${esc(nm(f))}<span class="tag ${fm==='emis'?'fe':fm==='sef'?'fs':'fa'}">${esc(FORMS[fm].label)}</span>${isCur?'<span class="tag">編輯中</span>':''}${driveOn()&&needsSync(f)?'<span class="tag wait">未同步</span>':''}</div>
+    const hasPdf=pdfs.some(p=>p.formId===f.id);
+    return `<div class="row${isCur?' cur':''}"><input type="checkbox" data-fsel="${esc(f.id)}"${selForm.has(f.id)?' checked':''} aria-label="選取"><div class="main"><div class="t">${esc(nm(f))}<span class="tag ${fm==='emis'?'fe':fm==='sef'?'fs':'fa'}">${esc(FORMS[fm].label)}</span>${isCur?'<span class="tag">編輯中</span>':''}${driveOn()&&needsSync(f)?'<span class="tag wait">未同步</span>':''}${hasPdf?'<span class="tag ok">已產出 PDF</span>':''}</div>
     <div class="m">${esc(f.fname||'（未填場所名稱）')} · ${esc(f.cno||'無管制編號')}${f.date?' · 查核日期 '+esc(f.date):''}${tb?' · '+esc(tb):''}</div>
     <div class="m">最後儲存 ${esc(fmtTime(f.updatedAt))}${f.updatedBy?' · '+esc(f.updatedBy):''}</div></div>
     <div class="acts"><button type="button" class="pri" data-act="open" data-id="${esc(f.id)}">開啟</button><button type="button" class="del" data-act="del" data-id="${esc(f.id)}">刪除</button></div></div>`;
@@ -1074,6 +1100,7 @@ function renderPdfs(){
   const box=document.getElementById('pdfList');
   for(const id of [...selPdf]) if(!pdfs.find(p=>p.id===id)) selPdf.delete(id);
   document.getElementById('btnBatch').textContent=selPdf.size?`批次上傳（${selPdf.size}）`:'批次上傳';
+  document.getElementById('pdfsCnt').textContent=pdfs.length?`${pdfs.length} 份`+(selPdf.size?`，已選 ${selPdf.size}`:''):'';
   const vis=visiblePdfs();
   document.getElementById('pdfAll').checked=vis.length>0&&vis.every(p=>selPdf.has(p.id));
   if(!pdfs.length){box.innerHTML='<div class="empty">還沒有 PDF。按上方「產出 PDF」後會存到這裡。</div>';return;}
@@ -1262,7 +1289,8 @@ async function askPdfMode(name){
   return v==='over'?{mode:'over',old}:{mode:'new'};
 }
 async function storePdf(blob,name,plan){
-  const fid=await saveRecord(true);
+  /* 紀錄沒有修改就不重存（不然最後儲存時間會變，誤以為 PDF 比紀錄舊） */
+  const fid=dirty||!cur.id?await saveRecord(true):cur.id;
   busy('正在儲存 PDF…');
   const bid=await putBlob(blob);
   const now=Date.now();
@@ -1443,7 +1471,7 @@ async function dDownload(id){return (await gFetch(DAPI_()+'/'+encodeURIComponent
 
 /* 依路徑逐層找資料夾，沒有就建立。同名資料夾有好幾個時一律選最早建立的，3 台 iPad 都會選到同一個 */
 const folderCache=new Map();
-async function ensureFolder(path){
+async function ensureFolder(path,noCreate){
   if(/^https?:\/\//i.test(path)) throw new Error('請填資料夾名稱（例如：空污費查核/2026Q4），不要貼網址。App 只能使用自己建立的資料夾，第一次上傳時會自動建立。');
   const segs=path.split(/[\\/]+/).map(s=>s.trim()).filter(Boolean);
   if(!segs.length) throw new Error('請填寫資料夾路徑');
@@ -1453,6 +1481,7 @@ async function ensureFolder(path){
     if(folderCache.has(sofar)){parent=folderCache.get(sofar);continue;}
     const list=await dList(`name = ${qStr(seg)} and mimeType = '${FOLDER_MIME}' and ${qStr(parent)} in parents and trashed = false`,'id,name,createdTime');
     list.sort((a,b)=>String(a.createdTime||'').localeCompare(String(b.createdTime||''))||String(a.id).localeCompare(String(b.id)));
+    if(!list.length&&noCreate) return null;   // 只查詢：資料夾不存在
     const id=list.length?list[0].id:await dCreateFolder(seg,parent);
     folderCache.set(sofar,id);parent=id;
   }
@@ -1515,6 +1544,131 @@ async function uploadToDrive(list){
   else info(`上傳完成 ${ok} 份，失敗 ${fails.length} 份：\n`+fails.join('\n')+tnote);
 }
 
+/* ---------- 批次處理查核紀錄 ---------- */
+let batching=false;
+const listNames=(arr,max=12)=>arr.slice(0,max).map(s=>'・'+s).join('\n')+(arr.length>max?`\n…等 ${arr.length} 筆`:'');
+/* 產 PDF 期間不讓 iPad 自動關螢幕（關螢幕後程式會暫停） */
+async function keepAwake(){try{if(navigator.wakeLock) return await navigator.wakeLock.request('screen');}catch(e){}return null;}
+
+/* 批次產出 PDF：逐筆把紀錄放到畫面上產生 PDF，存到「PDF 檔案」；完成後回到原本的畫面 */
+async function batchPdf(ids){
+  const recs=forms.filter(f=>ids.includes(f.id));
+  if(!recs.length){info('請先勾選要產出 PDF 的查核紀錄。');return;}
+  if(!window.html2canvas||!window.jspdf){info('PDF 元件尚未載入，請重新開啟 App 後再試。');return;}
+  if(batching) return;
+  /* 畫面上的新表單還沒存：批次會暫時換掉畫面，先提醒 */
+  if(!cur.id&&dirty&&(state.fname||state.cno)&&!(await ask('畫面上的新表單還沒按「儲存檔案」。批次產出完成後會回到這張表單，內容不會遺失。要繼續嗎？','繼續'))) return;
+  const withPdf=recs.filter(f=>pdfs.some(p=>p.formId===f.id||p.filename===recNm(f)+'.pdf'));
+  let mode='new';
+  if(withPdf.length){
+    mode=await choose(`勾選的 ${recs.length} 筆中，有 ${withPdf.length} 筆已經產出過 PDF：\n${listNames(withPdf.map(recNm))}\n\n這些紀錄要怎麼處理？`,
+      [{v:null,label:'取消'},{v:'skip',label:'略過'},{v:'new',label:'另存新檔'},{v:'over',label:'覆蓋舊檔',cls:'danger'}]);
+    if(!mode) return;
+  }else if(!(await ask(`要產出 ${recs.length} 筆查核紀錄的 PDF 嗎？\n\n每筆約需 10～40 秒，產出期間請不要關閉 App 或讓 iPad 鎖定。`,'開始產出'))) return;
+  /* 記下目前畫面（三張表單各自的暫存），完成後還原 */
+  if(cur.id&&dirty) await saveRecord(true);
+  flushLocal();saveCur();dirtyBy[FORM]=dirty;
+  const keep={FORM,dirtyBy:Object.assign({},dirtyBy),ls:{}};
+  for(const f in FORMS) for(const k of [FORMS[f].ls,FORMS[f].lsc,BASE_KEY(f)]) keep.ls[k]=lsGet(k,null);
+  batching=true;
+  const lock=await keepAwake();
+  let ok=0,skipped=0;const fails=[];
+  try{
+    for(let i=0;i<recs.length;i++){
+      const r=(await dbGet('forms',recs[i].id))||recs[i];
+      const name=recNm(r)+'.pdf';
+      const ex=pdfs.filter(p=>p.formId===r.id||p.filename===name).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+      if(ex.length&&mode==='skip'){skipped++;continue;}
+      busy(`批次產出 PDF（${i+1}/${recs.length}）：${name}`);
+      try{
+        /* 放到畫面上（不寫入暫存，結束後還原） */
+        FORM=formOf(r.form);showForm();
+        state=clone(r.state);cur={id:r.id,sigs:{},createdAt:r.createdAt||null,createdBy:r.createdBy||null};dirty=false;
+        apply();sigs.forEach(s=>s.resize());
+        await Promise.all([...document.querySelectorAll('.sig img[src]')].map(im=>im.decode?im.decode().catch(()=>{}):null));
+        if(document.activeElement&&document.activeElement.blur) document.activeElement.blur();
+        document.body.classList.add('pdfmode');
+        await nextFrame();
+        const blob=await renderPdf(PDF_SCALE,`（第 ${i+1}/${recs.length} 筆）`);
+        document.body.classList.remove('pdfmode');
+        await storePdf(blob,name,ex.length&&mode==='over'?{mode:'over',old:ex[0]}:{mode:'new'});
+        ok++;
+      }catch(e){fails.push(name+'：'+errMsg(e));}
+      finally{document.body.classList.remove('pdfmode');}
+    }
+  }finally{
+    batching=false;
+    if(lock) try{lock.release();}catch(e){}
+    for(const k in keep.ls) lsSet(k,keep.ls[k]);
+    Object.assign(dirtyBy,keep.dirtyBy);
+    FORM=keep.FORM;loadFormState();showForm();apply();sigs.forEach(s=>s.resize());
+    document.querySelectorAll('#formC input[data-k]').forEach(fitInput);
+    busy('');renderCurLabel();await reloadLists();refreshOpenFromDb();
+  }
+  for(const id of ids) selForm.delete(id);
+  renderForms();
+  document.getElementById('secPdfs').open=true;
+  if(syncAgain){syncAgain=false;autoSync();}
+  const msg=`已產出 ${ok} 份 PDF，存在「PDF 檔案」清單。`+(skipped?`\n略過 ${skipped} 筆（已有 PDF）。`:'')+(fails.length?`\n\n失敗 ${fails.length} 筆：\n`+fails.join('\n'):'')+(ok?'\n\n要上傳到 Google Drive，請在「PDF 檔案」勾選後按「批次上傳」。':'');
+  setStatus(`批次產出 PDF：完成 ${ok} 份`);
+  info(msg);
+}
+
+/* 批次刪除：先確認 Google Drive 上傳路徑裡已有這筆紀錄的 PDF，有才刪除；沒有的保留並提醒 */
+async function batchDelete(ids){
+  const recs=forms.filter(f=>ids.includes(f.id));
+  if(!recs.length){info('請先勾選要刪除的查核紀錄。');return;}
+  const path=document.getElementById('drivePath').value.trim();
+  if(!driveOn()){info('尚未設定 Google Drive，無法確認 PDF 是否已上傳，所以不能批次刪除。');return;}
+  if(!path){info('請先在「PDF 檔案」區填寫「上傳到 Google Drive 的路徑」，刪除前要到這個資料夾確認 PDF 已上傳。');document.getElementById('secPdfs').open=true;document.getElementById('drivePath').focus();return;}
+  if(!navigator.onLine){info('目前沒有網路。刪除前需要到 Google Drive 確認 PDF 已上傳，請連上網路後再試。');return;}
+  if(!gToken()){
+    if(await ask('刪除前需要到 Google Drive 確認 PDF 已上傳，請先連接 Google Drive。連接完成後請再按一次「批次刪除」。','連接 Google Drive')) gSignIn({action:'sync'});
+    return;
+  }
+  busy(`正在確認 Google Drive「${path}」裡的 PDF…`);
+  const okRecs=[],missing=[],stale=[];
+  try{
+    const folderId=await ensureFolder(path,true);
+    const files=folderId?await dList(`${qStr(folderId)} in parents and mimeType = 'application/pdf' and trashed = false`,'id,name,createdTime'):[];
+    for(const r of recs){
+      const base=recNm(r);
+      const myIds=new Set(pdfs.filter(p=>p.formId===r.id).flatMap(p=>[p.drive&&p.drive.fileId,p.oldDrive&&p.oldDrive.fileId]).filter(Boolean));
+      /* 同檔名、另存新檔的「檔名(2).pdf」、或這台 iPad 記得是這筆紀錄上傳的檔案 */
+      const hit=files.filter(f=>f.name===base+'.pdf'||(f.name.startsWith(base+'(')&&/\(\d+\)\.pdf$/.test(f.name))||myIds.has(f.id));
+      if(!hit.length){missing.push(base);continue;}
+      const newest=Math.max(...hit.map(f=>Date.parse(f.createdTime)||0));
+      /* PDF 上傳後紀錄又被修改過（容許 2 分鐘時間誤差）：PDF 不是最新內容 */
+      if((r.updatedAt||0)>newest+120000){stale.push(`${base}（紀錄 ${fmtTime(r.updatedAt).slice(5)} 修改過，PDF 是 ${fmtTime(newest).slice(5)}）`);continue;}
+      okRecs.push(r);
+    }
+  }catch(e){
+    busy('');
+    if(e.message===NEED_AUTH){if(await ask('Google Drive 的連線已過期，需要重新連接。連接完成後請再按一次「批次刪除」。','重新連接')) gSignIn({action:'sync'});}
+    else info('無法確認 Google Drive 上的 PDF：'+errMsg(e));
+    return;
+  }
+  busy('');
+  const keepTxt=(missing.length?`\n\n以下 ${missing.length} 筆在「${path}」找不到對應的 PDF，已保留：\n${listNames(missing)}`:'')
+    +(stale.length?`\n\n以下 ${stale.length} 筆在 PDF 上傳後又修改過，PDF 不是最新內容，已保留：\n${listNames(stale)}`:'');
+  if(!okRecs.length){info(`沒有可以刪除的紀錄。`+keepTxt+'\n\n請先產出 PDF 並上傳到這個路徑，再刪除紀錄。');return;}
+  const go=await choose(`以下 ${okRecs.length} 筆已確認 PDF 在 Google Drive「${path}」，可以刪除：\n${listNames(okRecs.map(recNm))}`+keepTxt
+    +`\n\n刪除後無法復原，其他 iPad 同步時也會一併刪除（已上傳的 PDF 不受影響）。`,
+    [{v:false,label:'取消'},{v:true,label:`刪除 ${okRecs.length} 筆`,cls:'danger'}]);
+  if(!go) return;
+  try{
+    for(const r of okRecs){
+      await dbDel('forms',r.id);
+      if(r.driveId) queueRemoteDelete(r.driveId);
+      selForm.delete(r.id);
+      if(cur.id===r.id&&formOf(r.form)===FORM){cur=newCur();saveCur();setBase(FORM,null);dirty=true;dirtyBy[FORM]=true;}
+    }
+  }catch(e){info('刪除失敗：'+errMsg(e));}
+  await reloadLists();renderCurLabel();
+  setStatus(`已刪除 ${okRecs.length} 筆紀錄`+(missing.length+stale.length?`，保留 ${missing.length+stale.length} 筆`:''));
+  autoSync();
+}
+
 /* ---------- 查核紀錄同步：Drive 上的「紀錄資料夾」每筆紀錄一個 JSON 檔 ---------- */
 /* 規則：同一筆紀錄逐欄合併（各欄位以最後修改的為準）；在一台 iPad 刪除，其他 iPad 同步時也刪除 */
 let syncing=false,syncAgain=false,syncTimer=null;
@@ -1524,7 +1678,7 @@ function autoSync(){
 }
 async function syncRecords(manual,quiet){
   if(!driveOn()){if(manual) info('尚未設定 Google Drive（config.js）。');return;}
-  if(syncing){syncAgain=true;return;}
+  if(syncing||batching){syncAgain=true;return;}
   if(!navigator.onLine){if(manual) info('目前沒有網路，連上網路後再同步。資料都已存在這台 iPad，不會遺失。');return;}
   if(!gToken()){if(manual) gSignIn({action:'sync'});return;}
   syncing=true;lastPoll=Date.now();if(!quiet) renderG('同步中…');
@@ -1622,7 +1776,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden) autoSync(
 /* 定時檢查別台 iPad 的修改：開著紀錄時每 5 秒，沒開時每 60 秒 */
 let lastPoll=0;
 setInterval(()=>{
-  if(document.hidden||!driveOn()||!gToken()||!navigator.onLine||syncing||uploading) return;
+  if(document.hidden||!driveOn()||!gToken()||!navigator.onLine||syncing||uploading||batching) return;
   if(Date.now()-lastPoll<(cur.id?5000:60000)) return;
   lastPoll=Date.now();syncRecords(false,true);
 },2000);
@@ -1638,6 +1792,24 @@ document.getElementById('btnG').addEventListener('click',async()=>{
 document.getElementById('btnSync').addEventListener('click',()=>syncRecords(true));
 
 document.getElementById('formSearch').addEventListener('input',renderForms);
+document.getElementById('formList').addEventListener('change',e=>{
+  const c=e.target.closest('input[data-fsel]');if(!c) return;
+  if(c.checked) selForm.add(c.dataset.fsel); else selForm.delete(c.dataset.fsel);
+  renderForms();
+});
+document.getElementById('formAll').addEventListener('change',e=>{
+  const vis=visibleForms();
+  if(e.target.checked) vis.forEach(f=>selForm.add(f.id)); else vis.forEach(f=>selForm.delete(f.id));
+  renderForms();
+});
+document.getElementById('btnBatchPdf').addEventListener('click',()=>batchPdf([...selForm]));
+document.getElementById('btnBatchDel').addEventListener('click',()=>batchDelete([...selForm]));
+/* 查核紀錄、PDF 檔案區塊的展開／收合狀態：記在這台 iPad */
+for(const id of ['secForms','secPdfs']){
+  const el=document.getElementById(id);
+  if(lsGet('apcf-'+id,'1')==='0') el.open=false;
+  el.addEventListener('toggle',()=>lsSet('apcf-'+id,el.open?'1':'0'));
+}
 document.getElementById('formList').addEventListener('click',e=>{
   const b=e.target.closest('button[data-act]');if(!b) return;
   if(b.dataset.act==='open') openRecord(b.dataset.id);

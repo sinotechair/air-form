@@ -1,6 +1,6 @@
 /* 離線快取：第一次開啟時把 App 的檔案存到 iPad，之後沒網路也能開啟。
    ※ 修改任何檔案後，請把 VERSION 加 1，iPad 才會收到新版本（畫面下方會出現「立即更新」）。 */
-const VERSION = 'apcf-v5';
+const VERSION = 'apcf-v6';
 const ASSETS = [
   './',
   './index.html',
