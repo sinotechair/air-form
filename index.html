@@ -344,7 +344,7 @@ body.pdfmode .ed:focus,body.pdfmode input:focus{background:none}
   </div>
   <div class="cgrid">
     <section class="card">
-      <div class="ch"><h3>查核紀錄</h3><span class="sub">按「儲存檔案」存在這台 iPad；連接 Google Drive 後自動同步給其他 iPad</span></div>
+      <div class="ch"><h3>查核紀錄</h3><span class="sub">新表單按一次「儲存檔案」建立紀錄；之後的修改會自動儲存，連接 Google Drive 時約 10 秒內同步到其他 iPad（可多台同時編輯同一筆）</span></div>
       <input class="srch" id="formSearch" type="search" placeholder="搜尋場所名稱或管制編號">
       <div class="note" id="formsNote">讀取中…</div>
       <div class="list" id="formList"></div>
@@ -809,7 +809,7 @@ function flushLocal(){
   try{localStorage.setItem(LSF(),JSON.stringify(state));}catch(e){}
 }
 function save(markDirty){
-  if(markDirty!==false){dirty=true;dirtyBy[FORM]=true;renderCurLabel();}
+  if(markDirty!==false){dirty=true;dirtyBy[FORM]=true;renderCurLabel();onLocalEdit();}
   else{dirtyBy[FORM]=dirty;}
   clearTimeout(saveTimer);
   saveTimer=setTimeout(()=>{
@@ -830,7 +830,7 @@ function switchForm(f){
   flushLocal();saveCur();dirtyBy[FORM]=dirty;
   FORM=f;try{localStorage.setItem('apcf-form',FORM);}catch(e){}
   loadFormState();
-  showForm();apply();
+  showForm();apply();refreshOpenFromDb();
   sigs.forEach(s=>s.resize());
   renderCurLabel();renderForms();
   setStatus('已切換到：'+FORMS[FORM].label);
@@ -1086,6 +1086,85 @@ function renderPdfs(){
   }).join('');
 }
 
+/* ---------- 多台 iPad 同時編輯同一筆紀錄：逐欄合併 ----------
+   每個欄位記錄最後修改時間（rec.ts[key]）。同步時兩邊逐欄比較，較新的那一邊為準，
+   所以 iPad 1 填表一、iPad 2 填表二，兩邊的內容都會保留。
+   「基準」（base）＝這台最後一次從紀錄載入／儲存時的內容，用來判斷哪些欄位是這台自己改的。 */
+const BASE_KEY=f=>FORMS[f].ls+'-base';
+function getBase(f,rid){try{const b=JSON.parse(lsGet(BASE_KEY(f),'null'));return b&&b.rid===rid&&b.s?b.s:null;}catch(e){return null;}}
+function setBase(f,rid,s){lsSet(BASE_KEY(f),rid?JSON.stringify({rid,s}):null);}
+const normV=v=>(v===undefined||v===null||v===false)?'':v;
+const jeq=(a,b)=>JSON.stringify(normV(a))===JSON.stringify(normV(b));
+const keysOf=(...os)=>[...new Set(os.flatMap(o=>Object.keys(o||{})))];
+const clone=o=>JSON.parse(JSON.stringify(o||{}));
+/* 舊紀錄沒有逐欄時間：視為全部欄位都在最後儲存時修改 */
+function tsOf(r){
+  if(r.ts) return r.ts;
+  const t={};for(const k of Object.keys(r.state||{})) t[k]=r.updatedAt||0;return t;
+}
+function recMeta(s,form){
+  return {cno:s.cno||'',fname:s.fname||'',season:s.season||'',date:[s.dy,s.dm,s.dd].filter(Boolean).join('/'),
+    tables:formOf(form)==='apcf'?[1,2,3].filter(n=>s['sel_'+n]):[]};
+}
+/* 兩份紀錄逐欄合併（結果與順序無關，3 台 iPad 最後一定會一致） */
+function mergeRec(a,b){
+  const ta=tsOf(a),tb=tsOf(b),sa=a.state||{},sb=b.state||{},s={},ts={};
+  for(const k of keysOf(sa,sb,ta,tb)){
+    const x=ta[k]||0,y=tb[k]||0;
+    const useB=y>x||(y===x&&JSON.stringify(normV(sb[k]))>JSON.stringify(normV(sa[k])));
+    const v=useB?sb[k]:sa[k];
+    if(v!==undefined) s[k]=v;
+    ts[k]=Math.max(x,y);
+  }
+  const first=(a.createdAt||Infinity)<=(b.createdAt||Infinity)?a:b,last=(a.updatedAt||0)>=(b.updatedAt||0)?a:b;
+  return Object.assign({},a,{id:a.id||b.id,form:a.form||b.form,state:s,ts},recMeta(s,a.form||b.form),
+    {createdAt:first.createdAt||last.createdAt,createdBy:first.createdBy||last.createdBy,updatedAt:last.updatedAt||0,updatedBy:last.updatedBy||''});
+}
+function sameData(a,b){
+  const ta=tsOf(a),tb=tsOf(b),sa=a.state||{},sb=b.state||{};
+  return keysOf(sa,sb,ta,tb).every(k=>jeq(sa[k],sb[k])&&(ta[k]||0)===(tb[k]||0));
+}
+/* 別台 iPad 改的欄位放進畫面：這台還沒存的修改保留，正在輸入的欄位不動 */
+function applyIncoming(rec){
+  const f=formOf(rec.form),rs=rec.state||{};
+  if(f===FORM){
+    if(cur.id!==rec.id) return 0;
+    const base=getBase(FORM,rec.id)||rs;
+    const changed=[];
+    for(const k of keysOf(state,rs,base)){
+      if(!jeq(state[k],base[k])) continue;          // 這台改過還沒存：保留
+      if(!jeq(state[k],rs[k])){if(rs[k]===undefined) delete state[k];else state[k]=clone({v:rs[k]}).v;changed.push(k);}
+    }
+    setBase(FORM,rec.id,clone(rs));
+    if(changed.length){applyKeys(changed);flushLocal();}
+    return changed.length;
+  }
+  /* 另一張表單（目前沒顯示）剛好開著這筆紀錄：更新它暫存的內容，切換過去時就是最新的 */
+  try{
+    const c=JSON.parse(lsGet(FORMS[f].lsc,'null'));
+    if(!c||c.id!==rec.id||dirtyBy[f]) return 0;
+    lsSet(FORMS[f].ls,JSON.stringify(rs));setBase(f,rec.id,clone(rs));
+  }catch(e){}
+  return 0;
+}
+function applyKeys(keys){
+  const root=document.getElementById(FORMS[FORM].root),act=document.activeElement;
+  let sig=false;
+  for(const k of keys){
+    if(SIG_KEYS.includes(k)) sig=true;
+    root.querySelectorAll(`input[data-k="${CSS.escape(k)}"]`).forEach(el=>{if(el!==act){el.value=state[k]||'';fitInput(el);}});
+    root.querySelectorAll(`.ed[data-k="${CSS.escape(k)}"]`).forEach(el=>{if(el!==act) el.textContent=state[k]||'';});
+  }
+  refreshCk();
+  if(sig) sigs.forEach(s=>s.load());
+  updateVis();
+}
+/* 切換表單或重新開啟 App 時，用這台 iPad 上最新的紀錄內容（可能剛從別台同步過來） */
+async function refreshOpenFromDb(){
+  if(!cur.id) return;
+  try{const r=await dbGet('forms',cur.id);if(r) applyIncoming(r);}catch(e){}
+}
+
 /* 儲存查核紀錄（含簽名）到這台 iPad，之後自動同步到 Drive */
 let saving=false;
 async function saveRecord(silent){
@@ -1094,15 +1173,26 @@ async function saveRecord(silent){
   try{
     const now=Date.now(),id=cur.id||newId();
     const old=(await dbGet('forms',id))||{};
-    const rec=Object.assign({},old,{id,form:FORM,cno:state.cno||'',fname:state.fname||'',season:state.season||'',
-      date:[state.dy,state.dm,state.dd].filter(Boolean).join('/'),
-      tables:FORM==='apcf'?[1,2,3].filter(n=>state['sel_'+n]):[],state:JSON.parse(JSON.stringify(state)),
-      createdAt:old.createdAt||cur.createdAt||now,createdBy:old.createdBy||cur.createdBy||myId,updatedAt:now,updatedBy:myId});
+    const oldS=old.state||{},ts=Object.assign({},tsOf(old));
+    /* 只把這台改過的欄位寫進紀錄（並記下修改時間）；別台同步來、這台沒動的欄位保持紀錄上的值 */
+    const base=getBase(FORM,id)||oldS;
+    const ns=clone(oldS);
+    for(const k of keysOf(state,base)){
+      if(jeq(state[k],base[k])) continue;           // 這台沒改
+      if(state[k]===undefined) delete ns[k];else ns[k]=clone({v:state[k]}).v;
+      ts[k]=now;
+    }
+    const rec=Object.assign({},old,{id,form:FORM,state:ns,ts},recMeta(ns,FORM),
+      {createdAt:old.createdAt||cur.createdAt||now,createdBy:old.createdBy||cur.createdBy||myId,updatedAt:now,updatedBy:myId});
     await dbPut('forms',id,rec);
     cur.id=id;cur.createdAt=rec.createdAt;cur.createdBy=rec.createdBy;saveCur();
     dirty=false;dirtyBy[FORM]=false;
+    /* 紀錄上有別台的新內容（這台沒改的欄位）：一併放進畫面 */
+    const pull=keysOf(state,ns).filter(k=>!jeq(state[k],ns[k]));
+    if(pull.length){for(const k of pull){if(ns[k]===undefined) delete state[k];else state[k]=clone({v:ns[k]}).v;}applyKeys(pull);}
+    setBase(FORM,id,clone(ns));flushLocal();
     await reloadLists();renderCurLabel();
-    setStatus('已儲存 '+fmtTime(now).slice(11));
+    if(!silent||!autoSaving) setStatus('已儲存 '+fmtTime(now).slice(11));
     autoSync();
     return id;
   }catch(e){
@@ -1110,6 +1200,16 @@ async function saveRecord(silent){
     if(!silent) info('儲存失敗：'+errMsg(e));
     return null;
   }finally{saving=false;}
+}
+/* 開啟中的紀錄：修改後幾秒自動儲存並同步，別台 iPad 很快就看得到 */
+let autoSaving=false,editTimer=null;
+function onLocalEdit(){
+  if(!cur.id) return;               // 新表單：要先按一次「儲存檔案」才會建立紀錄
+  clearTimeout(editTimer);
+  editTimer=setTimeout(async()=>{
+    if(!cur.id||!dirty) return;
+    autoSaving=true;try{await saveRecord(true);}finally{autoSaving=false;}
+  },2500);
 }
 async function openRecord(id){
   const meta=forms.find(x=>x.id===id);
@@ -1120,6 +1220,7 @@ async function openRecord(id){
     if(!d){info('找不到這筆紀錄，可能已被刪除。');return;}
     state=JSON.parse(JSON.stringify(d.state&&typeof d.state==='object'?d.state:{}));
     cur={id,sigs:{},createdAt:d.createdAt||null,createdBy:d.createdBy||null};saveCur();
+    setBase(FORM,id,clone(state));
     dirty=false;apply();save(false);renderCurLabel();renderForms();
     const fp=activePages()[0];if(fp) fp.scrollIntoView({behavior:'smooth'});
     setStatus('已開啟：'+(d.fname||d.cno||'未命名'));
@@ -1133,7 +1234,7 @@ async function deleteRecord(id){
   try{
     await dbDel('forms',id);
     if(f&&f.driveId) queueRemoteDelete(f.driveId);
-    if(cur.id===id){cur=newCur();saveCur();dirty=true;dirtyBy[FORM]=true;}
+    if(cur.id===id){cur=newCur();saveCur();setBase(FORM,null);dirty=true;dirtyBy[FORM]=true;}
     await reloadLists();renderCurLabel();
     setStatus('已刪除紀錄');
     autoSync();
@@ -1329,8 +1430,13 @@ async function dCreateFolder(name,parent){
 async function dUpload(meta,blob,fileId){
   const b='apcf'+newId();
   const body=new Blob([`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n`,JSON.stringify(meta),`\r\n--${b}\r\nContent-Type: ${blob.type||'application/octet-stream'}\r\n\r\n`,blob,`\r\n--${b}--`]);
-  const r=await gFetch((fileId?UAPI_()+'/'+encodeURIComponent(fileId):UAPI_())+'?uploadType=multipart&fields=id',{method:fileId?'PATCH':'POST',headers:{'Content-Type':'multipart/related; boundary='+b},body});
-  return (await r.json()).id;
+  const r=await gFetch((fileId?UAPI_()+'/'+encodeURIComponent(fileId):UAPI_())+'?uploadType=multipart&fields=id,md5Checksum',{method:fileId?'PATCH':'POST',headers:{'Content-Type':'multipart/related; boundary='+b},body});
+  return await r.json();
+}
+/* 查單一檔案狀態：不存在回傳 null（清單可能還沒更新，刪除前一定要用這個確認） */
+async function dMeta(id){
+  try{return await (await gFetch(DAPI_()+'/'+encodeURIComponent(id)+'?fields=id,trashed,md5Checksum')).json();}
+  catch(e){if(e.status===404) return null;throw e;}
 }
 async function dTrash(id){await gFetch(DAPI_()+'/'+encodeURIComponent(id),{method:'PATCH',headers:{'Content-Type':'application/json; charset=UTF-8'},body:JSON.stringify({trashed:true})});}
 async function dDownload(id){return (await gFetch(DAPI_()+'/'+encodeURIComponent(id)+'?alt=media')).text();}
@@ -1379,7 +1485,7 @@ async function uploadToDrive(list){
         const name=p.filename||'查核表.pdf';
         /* 同資料夾裡同檔名的舊檔（可能是別台 iPad 上傳的），上傳成功後移到垃圾桶，只留最新的一份 */
         const same=await dList(`name = ${qStr(name)} and ${qStr(folderId)} in parents and trashed = false`,'id');
-        const fileId=await dUpload({name,mimeType:'application/pdf',parents:[folderId]},await getBlob(p.blobId));
+        const fileId=(await dUpload({name,mimeType:'application/pdf',parents:[folderId]},await getBlob(p.blobId))).id;
         ok++;
         const olds=[...new Set([...same.map(f=>f.id),p.drive&&p.drive.fileId,p.oldDrive&&p.oldDrive.fileId].filter(x=>x&&x!==fileId))];
         let left=null;
@@ -1410,74 +1516,89 @@ async function uploadToDrive(list){
 }
 
 /* ---------- 查核紀錄同步：Drive 上的「紀錄資料夾」每筆紀錄一個 JSON 檔 ---------- */
-/* 規則：以最後儲存時間（updatedAt）較新的為準；在一台 iPad 刪除，其他 iPad 同步時也刪除 */
+/* 規則：同一筆紀錄逐欄合併（各欄位以最後修改的為準）；在一台 iPad 刪除，其他 iPad 同步時也刪除 */
 let syncing=false,syncAgain=false,syncTimer=null;
 function autoSync(){
   if(!driveOn()||!gToken()||!navigator.onLine) {renderG();return;}
   clearTimeout(syncTimer);syncTimer=setTimeout(()=>syncRecords(false),1200);
 }
-async function syncRecords(manual){
+async function syncRecords(manual,quiet){
   if(!driveOn()){if(manual) info('尚未設定 Google Drive（config.js）。');return;}
   if(syncing){syncAgain=true;return;}
   if(!navigator.onLine){if(manual) info('目前沒有網路，連上網路後再同步。資料都已存在這台 iPad，不會遺失。');return;}
   if(!gToken()){if(manual) gSignIn({action:'sync'});return;}
-  syncing=true;renderG('同步中…');
-  let up=0,down=0,removed=0,failed=null;
+  syncing=true;lastPoll=Date.now();if(!quiet) renderG('同步中…');
+  let up=0,down=0,removed=0,pulled=0,failed=null;
   try{
     const fid=await ensureFolder(CFG.dataFolder);
     /* 1. 本機刪除過的紀錄：把 Drive 上的檔案移到垃圾桶 */
     const rest=[];
     for(const id of pendingDeletes()){try{await dTrash(id);}catch(e){if(e.message===NEED_AUTH) throw e;if(e.status!==404&&e.status!==403) rest.push(id);}}
     lsSet('apcf-pending-del',JSON.stringify(rest));
-    /* 2. 讀 Drive 上的紀錄清單 */
-    const remote=await dList(`${qStr(fid)} in parents and trashed = false`,'id,name,appProperties');
-    const byRid=new Map();
+    /* 2. 讀 Drive 上的紀錄清單（md5 用來判斷內容有沒有變，沒變就不用下載） */
+    const remote=await dList(`${qStr(fid)} in parents and trashed = false`,'id,name,appProperties,md5Checksum');
+    const byRid=new Map(),dups=[];
     for(const f of remote){
-      const rid=f.appProperties&&f.appProperties.rid;if(!rid) continue;
-      const u=+(f.appProperties.updatedAt||0),ex=byRid.get(rid);
-      if(!ex){byRid.set(rid,{f,u});continue;}
-      /* 同一筆紀錄有兩個檔（兩台 iPad 同時第一次上傳）：留較新的 */
-      const [keep,drop]=u>ex.u?[{f,u},ex]:[ex,{f,u}];
-      byRid.set(rid,keep);try{await dTrash(drop.f.id);}catch(e){}
+      const rid=f.appProperties&&f.appProperties.rid;if(!rid||rest.includes(f.id)) continue;
+      const ex=byRid.get(rid);
+      if(!ex){byRid.set(rid,f);continue;}
+      /* 同一筆紀錄有兩個檔（兩台 iPad 同時第一次上傳）：內容合併後只留一個 */
+      const [keep,drop]=+(f.appProperties.updatedAt||0)>+(ex.appProperties.updatedAt||0)?[f,ex]:[ex,f];
+      byRid.set(rid,keep);dups.push(drop);
     }
-    /* 3. Drive 上較新或本機沒有的紀錄：下載 */
-    for(const [rid,{f,u}] of byRid){
-      if(rest.includes(f.id)) continue;   // 這台刪除過、但 Drive 上還沒刪成功的：不要再下載回來
+    const fetchRec=async f=>{try{const r=JSON.parse(await dDownload(f.id));return r&&r.id===f.appProperties.rid?r:null;}catch(e){if(e.message===NEED_AUTH) throw e;return null;}};
+    for(const d of dups){
+      const r=await fetchRec(d);
+      if(r){const l=await dbGet('forms',r.id);const m=l?mergeRec(l,r):Object.assign(r,{driveId:null});m.syncedAt=0;await dbPut('forms',r.id,m);}
+      try{await dTrash(d.id);}catch(e){if(e.message===NEED_AUTH) throw e;}
+    }
+    /* 3. Drive 上有變動的紀錄：下載並與本機逐欄合併 */
+    for(const [rid,f] of byRid){
       const l=await dbGet('forms',rid);
-      if(l&&(l.updatedAt||0)>=u){
-        if(l.driveId!==f.id||((l.updatedAt||0)===u&&(l.syncedAt||0)!==u)) await patchForm(rid,r=>{r.driveId=f.id;if((r.updatedAt||0)===u) r.syncedAt=u;});
-        continue;
+      if(l&&l.driveId===f.id&&l.md5&&l.md5===f.md5Checksum) continue;   // Drive 上沒變
+      const r=await fetchRec(f);if(!r) continue;
+      const now=await dbGet('forms',rid);          // 下載途中本機可能又儲存過：用最新的本機資料合併
+      let m;
+      if(!now){m=Object.assign({},r);m.syncedAt=r.updatedAt||0;}
+      else{
+        m=mergeRec(now,r);
+        if(sameData(m,r)) m.syncedAt=m.updatedAt=Math.max(r.updatedAt||0,m.updatedAt||0);
+        else{
+          /* 合併後比 Drive 上的多（這台有別台還沒拿到的修改）：步驟 4 會上傳 */
+          m.updatedAt=Math.max(now.updatedAt||0,(r.updatedAt||0)+1);m.syncedAt=0;
+        }
       }
-      let rec;try{rec=JSON.parse(await dDownload(f.id));}catch(e){if(e.message===NEED_AUTH) throw e;continue;}
-      if(!rec||rec.id!==rid) continue;
-      const now=await dbGet('forms',rid);
-      if(now&&(now.updatedAt||0)>=(rec.updatedAt||u)) continue;   // 下載途中本機剛好又儲存：保留本機
-      rec.driveId=f.id;rec.syncedAt=rec.updatedAt||u;
-      await dbPut('forms',rid,rec);down++;
-      /* 正在畫面上、而且沒有未儲存的修改：換成最新內容 */
-      if(cur.id===rid&&!dirty&&formOf(rec.form)===FORM){state=JSON.parse(JSON.stringify(rec.state||{}));apply();flushLocal();}
+      m.driveId=f.id;m.md5=f.md5Checksum||'';
+      await dbPut('forms',rid,m);
+      if(!now||!sameData(now,m)){down++;pulled+=applyIncoming(m);}
     }
-    /* 4. 本機新增或修改過的紀錄：上傳；Drive 上已被刪除的：本機也刪除 */
+    /* 4. 本機新增或修改過的紀錄：上傳；Drive 上真的被刪除的：本機也刪除 */
     for(const l of await dbAll('forms')){
       const r=byRid.get(l.id);
       let driveId=l.driveId;
       if(driveId&&!r){
-        if(!needsSync(l)){
-          await dbDel('forms',l.id);removed++;
-          if(cur.id===l.id&&formOf(l.form)===FORM){cur=newCur();saveCur();dirty=true;dirtyBy[FORM]=true;}
-          continue;
+        /* Drive 的清單有時會晚幾秒才出現剛上傳的檔：一定要直接查這個檔，確定被刪除了才刪本機 */
+        const meta=await dMeta(driveId);
+        if(meta&&!meta.trashed){
+          if(!needsSync(l)) continue;
+        }else{
+          if(!needsSync(l)){
+            await dbDel('forms',l.id);removed++;
+            if(cur.id===l.id&&formOf(l.form)===FORM){cur=newCur();saveCur();setBase(FORM,null);dirty=true;dirtyBy[FORM]=true;}
+            continue;
+          }
+          driveId=null;   // 別台刪除了，但這台之後又改過：重新上傳
         }
-        driveId=null;   // 別台刪除了，但這台之後又改過：重新上傳
       }
       if(driveId&&!needsSync(l)) continue;
-      const out=Object.assign({},l);delete out.driveId;delete out.syncedAt;
+      const out=Object.assign({},l);delete out.driveId;delete out.syncedAt;delete out.md5;
       const meta={name:recName(Object.assign({},l.state,{cno:l.cno,fname:l.fname}),l.form)+'.json',mimeType:'application/json',
         appProperties:{rid:l.id,updatedAt:String(l.updatedAt||0),form:l.form||'apcf'}};
       const body=new Blob([JSON.stringify(out)],{type:'application/json'});
-      let id;
-      try{id=driveId?await dUpload(meta,body,driveId):await dUpload(Object.assign({parents:[fid]},meta),body);}
-      catch(e){if(e.status===404&&driveId) id=await dUpload(Object.assign({parents:[fid]},meta),body);else throw e;}
-      await patchForm(l.id,x=>{x.driveId=id;if((x.updatedAt||0)===(l.updatedAt||0)) x.syncedAt=l.updatedAt;});
+      let res;
+      try{res=driveId?await dUpload(meta,body,driveId):await dUpload(Object.assign({parents:[fid]},meta),body);}
+      catch(e){if(e.status===404&&driveId) res=await dUpload(Object.assign({parents:[fid]},meta),body);else throw e;}
+      await patchForm(l.id,x=>{x.driveId=res.id;x.md5=res.md5Checksum||'';if((x.updatedAt||0)===(l.updatedAt||0)) x.syncedAt=l.updatedAt;});
       up++;
     }
     lsSet('apcf-last-sync',String(Date.now()));
@@ -1489,13 +1610,22 @@ async function syncRecords(manual){
     else setStatus('同步失敗，稍後會再試');
   }else{
     const parts=[up&&`上傳 ${up} 筆`,down&&`更新 ${down} 筆`,removed&&`移除 ${removed} 筆`].filter(Boolean);
-    setStatus(parts.length?'已同步：'+parts.join('、'):'已同步，沒有新的變動');
+    if(pulled) setStatus(`已從其他 iPad 更新 ${pulled} 個欄位（${fmtTime(Date.now()).slice(11)}）`);
+    else if(parts.length&&!(quiet&&!down&&!removed)) setStatus('已同步：'+parts.join('、'));
+    else if(!quiet) setStatus('已同步，沒有新的變動');
   }
   if(syncAgain){syncAgain=false;autoSync();}
 }
 window.addEventListener('online',()=>{renderG();autoSync();});
 window.addEventListener('offline',()=>renderG());
 document.addEventListener('visibilitychange',()=>{if(!document.hidden) autoSync();});
+/* 定時檢查別台 iPad 的修改：開著紀錄時每 5 秒，沒開時每 60 秒 */
+let lastPoll=0;
+setInterval(()=>{
+  if(document.hidden||!driveOn()||!gToken()||!navigator.onLine||syncing||uploading) return;
+  if(Date.now()-lastPoll<(cur.id?5000:60000)) return;
+  lastPoll=Date.now();syncRecords(false,true);
+},2000);
 
 /* 上傳路徑、裝置名稱：存在這台 iPad */
 document.getElementById('drivePath').addEventListener('input',e=>{lsSet('apcf-drive-path',e.target.value);folderCache.clear();});
@@ -1538,7 +1668,7 @@ async function initApp(){
   const oa=takeOAuthResult();
   document.getElementById('devName').value=lsGet('apcf-device','');
   try{if(navigator.storage&&navigator.storage.persist) navigator.storage.persist();}catch(e){}
-  try{await reloadLists();setNote('formsNote','');setNote('pdfsNote','');}
+  try{await reloadLists();setNote('formsNote','');setNote('pdfsNote','');await refreshOpenFromDb();}
   catch(e){setNote('formsNote',errMsg(e));setNote('pdfsNote',errMsg(e));}
   renderCurLabel();renderG();
   if(oa&&oa.error){info('Google Drive 連接失敗：'+oa.error);return;}
