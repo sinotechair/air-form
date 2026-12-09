@@ -1711,7 +1711,7 @@ window.addEventListener('resize',()=>{clearTimeout(rzT);rzT=setTimeout(()=>sigs.
 /* ---------- 工具列 ---------- */
 const baseTitle=document.title;
 /* 預設檔名：查核日期(民國年+兩位數月日)-管制編號公私場所名稱，例如 1151207-E5600056中油 */
-/* 完整檔名再加上表單種類，例如 1151206-E5600841中鋼-空污費查核表單、1151206-E5600841中鋼-排放量申報查核表單 */
+/* 完整檔名再加上表單種類，例如 1150101-A0000000範例公司-空污費查核表單、1150101-A0000000範例公司-排放量申報查核表單 */
 function recName(s,form){
   return baseName(s)+FORMS[formOf(form)].suffix;
 }
