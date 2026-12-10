@@ -83,6 +83,7 @@ table.foot{margin-top:-1px}
 input.f{border:0;border-bottom:1px solid #000;border-radius:0;font:inherit;font-size:max(16px,1em);flex:1;min-width:0;padding:1px 4px;background:transparent;outline:none;color:#000}
 input.f:focus,input.inl:focus{background:#eef4ff}
 input.f.sm{flex:none;width:3.2em;text-align:center}
+.ir .tl{margin:0 .5em}
 input.inl{border:0;border-bottom:1px solid #000;border-radius:0;font:inherit;width:5em;background:transparent;outline:none}
 
 /* 第一頁 */
@@ -391,7 +392,7 @@ body.pdfmode .ed:focus,body.pdfmode input:focus{background:none}
   <div class="info">
     <div class="ir"><span class="lb">管制編號：</span><input class="f" data-k="cno" autocomplete="off"></div>
     <div class="ir"><span class="lb">公私場所名稱：</span><input class="f" data-k="fname" autocomplete="off"></div>
-    <div class="ir short"><span class="lb">查核季別：</span><input class="f" data-k="season" autocomplete="off"></div>
+    <div class="ir"><span class="lb">查核季別：</span><input class="f sm" data-k="season_y1" inputmode="numeric"><span>年</span><input class="f sm" data-k="season_q1" inputmode="numeric"><span>季</span><span class="tl">～</span><input class="f sm" data-k="season_y2" inputmode="numeric"><span>年</span><input class="f sm" data-k="season_q2" inputmode="numeric"><span>季</span></div>
     <div class="ir"><span class="lb">查核日期：</span><input class="f sm" data-k="dy" inputmode="numeric"><span>年</span><input class="f sm" data-k="dm" inputmode="numeric"><span>月</span><input class="f sm" data-k="dd" inputmode="numeric"><span>日</span></div>
     <div class="ir"><div class="half"><span class="lb">進廠時間：</span><input class="f" data-k="tin"></div><div class="half"><span class="lb">出廠時間：</span><input class="f" data-k="tout"></div></div>
     <div class="ir"><div class="half"><span class="lb">聯絡人：</span><input class="f" data-k="contact"></div><div class="half"><span class="lb">聯絡電話：</span><input class="f" data-k="phone" inputmode="tel"></div></div>
@@ -424,7 +425,7 @@ body.pdfmode .ed:focus,body.pdfmode input:focus{background:none}
   <div class="info m-info">
     <div class="ir"><span class="lb">管制編號：</span><input class="f" data-k="cno" autocomplete="off"></div>
     <div class="ir"><span class="lb">公私場所名稱：</span><input class="f" data-k="fname" autocomplete="off"></div>
-    <div class="ir short"><span class="lb">查核申報年度：</span><input class="f" data-k="m_year" autocomplete="off" inputmode="numeric"></div>
+    <div class="ir"><span class="lb">查核申報年度：</span><input class="f sm" data-k="m_year_y1" inputmode="numeric"><span>年</span><input class="f sm" data-k="m_year_q1" inputmode="numeric"><span>季</span><span class="tl">～</span><input class="f sm" data-k="m_year_y2" inputmode="numeric"><span>年</span><input class="f sm" data-k="m_year_q2" inputmode="numeric"><span>季</span></div>
     <div class="ir"><span class="lb">查核日期：</span><input class="f sm" data-k="dy" inputmode="numeric"><span>年</span><input class="f sm" data-k="dm" inputmode="numeric"><span>月</span><input class="f sm" data-k="dd" inputmode="numeric"><span>日</span></div>
     <div class="ir"><div class="half"><span class="lb">進廠時間：</span><input class="f sm" data-k="m_inh" inputmode="numeric"><span>時</span><input class="f sm" data-k="m_inm" inputmode="numeric"><span>分</span></div><div class="half"><span class="lb">離廠時間：</span><input class="f sm" data-k="m_outh" inputmode="numeric"><span>時</span><input class="f sm" data-k="m_outm" inputmode="numeric"><span>分</span></div></div>
   </div>
@@ -915,7 +916,28 @@ function fitInput(el){
   let fs=parseFloat(getComputedStyle(el).fontSize);
   while(el.scrollWidth>el.clientWidth+1&&fs>10){fs-=1;el.style.fontSize=fs+'px';}
 }
+/* 查核季別／查核申報年度：改成「年 季 ～ 年 季」四格；舊紀錄的單一文字欄位盡量拆開，拆不開就整段放進第一格 */
+const PERIOD_KEYS=['season','m_year'];
+function migratePeriod(){
+  for(const p of PERIOD_KEYS){
+    const old=state[p];
+    if(!old) continue;
+    const ks=['_y1','_q1','_y2','_q2'].map(x=>p+x);
+    if(ks.every(k=>!state[k])){
+      const m=String(old).match(/^\D*(\d+)\D+?(\d)\D*?[~～\-－至到]\D*?(\d+)\D+?(\d)\D*$/)||String(old).match(/^\D*(\d+)\D+?(\d)\D*$/)||String(old).match(/^\D*(\d+)\D*$/);
+      if(m){state[ks[0]]=m[1];state[ks[1]]=m[2];if(m[3]){state[ks[2]]=m[3];state[ks[3]]=m[4];}}
+      else state[ks[0]]=String(old);
+    }
+    delete state[p];
+  }
+}
+function periodText(s,p){
+  const v=k=>s[p+k]||'';
+  if(!['_y1','_q1','_y2','_q2'].some(k=>v(k))) return s[p]||'';
+  return `${v('_y1')}年${v('_q1')}季～${v('_y2')}年${v('_q2')}季`;
+}
 function apply(){
+  migratePeriod();
   refreshCk();
   document.querySelectorAll('input[data-k]').forEach(el=>{el.value=state[el.dataset.k]||'';fitInput(el);});
   document.querySelectorAll('.ed[data-k]').forEach(el=>el.textContent=state[el.dataset.k]||'');
@@ -1154,7 +1176,7 @@ function tsOf(r){
   const t={};for(const k of Object.keys(r.state||{})) t[k]=r.updatedAt||0;return t;
 }
 function recMeta(s,form){
-  return {cno:s.cno||'',fname:s.fname||'',season:s.season||'',date:[s.dy,s.dm,s.dd].filter(Boolean).join('/'),
+  return {cno:s.cno||'',fname:s.fname||'',season:periodText(s,formOf(form)==='emis'?'m_year':'season'),date:[s.dy,s.dm,s.dd].filter(Boolean).join('/'),
     tables:formOf(form)==='apcf'?[1,2,3].filter(n=>s['sel_'+n]):[]};
 }
 /* 兩份紀錄逐欄合併（結果與順序無關，3 台 iPad 最後一定會一致） */
