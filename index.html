@@ -103,6 +103,13 @@ input.inl{border:0;border-bottom:1px solid #000;border-radius:0;font:inherit;wid
 .sig .hint{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#bbb;pointer-events:none;font-family:-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;font-size:13px}
 .sig.has .hint{display:none}
 .sig .clr{position:absolute;right:5px;bottom:5px;font-size:12px;padding:4px 10px;border:1px solid #bbb;border-radius:6px;background:#fff;cursor:pointer}
+/* 鎖定鍵：有簽名才出現，在清除鍵左邊；鎖定後清除鍵隱藏、「解鎖」移到右下角，手指在簽名欄上可正常捲動頁面 */
+.sig .lck{display:none;position:absolute;right:58px;bottom:5px;font-size:12px;padding:4px 10px;border:1px solid #bbb;border-radius:6px;background:#fff;cursor:pointer}
+.sig.has .lck{display:block}
+.sig.locked .lck{right:5px;background:#1d2733;border-color:#1d2733;color:#fff}
+.sig.locked .clr{display:none}
+.sig.locked canvas{touch-action:auto;cursor:default}
+.sig.locked{outline:2px solid #94a3b8;outline-offset:-2px}
 
 /* 表單切換 */
 .formsel{font:inherit;font-weight:600;font-size:15px;color:#fff;background:#2c3a4a;border:1px solid #46566a;border-radius:8px;padding:7px 30px 7px 10px;max-width:100%;cursor:pointer;
@@ -300,7 +307,8 @@ body.pdfmode table.t2 .w4{width:5.7%}body.pdfmode table.t2 .w5{width:5.7%}body.p
 /* 空白書寫欄先用最小高度，剩下的頁面空間由 fitPage() 補滿 */
 body.pdfmode .ed.tall{min-height:48px}
 body.pdfmode .ed.xtall{min-height:120px}
-body.pdfmode .sig .clr,body.pdfmode .sig .hint{display:none}
+body.pdfmode .sig .clr,body.pdfmode .sig .lck,body.pdfmode .sig .hint{display:none}
+body.pdfmode .sig.locked{outline:none}
 body.pdfmode .sig canvas{visibility:hidden}
 body.pdfmode .sig.has img{display:block}
 body.pdfmode .ck .box{width:16px;height:16px}
@@ -313,7 +321,8 @@ body.pdfmode .ed:focus,body.pdfmode input:focus{background:none}
 @media print{
   @page{size:A4;margin:10mm 9mm}
   body{background:#fff;font-size:10.5pt}
-  .toolbar,.noprint,.sig .clr,.sig .hint,.selhint{display:none!important}
+  .toolbar,.noprint,.sig .clr,.sig .lck,.sig .hint,.selhint{display:none!important}
+  .sig.locked{outline:none}
   .page{width:auto;aspect-ratio:auto;margin:0;padding:0;box-shadow:none;break-after:page;page-break-after:always}
   .page.last{break-after:auto;page-break-after:auto}
   table.g{font-size:9.5pt}
@@ -952,8 +961,21 @@ document.addEventListener('paste',e=>{
 });
 
 /* ---------- 簽名板 ---------- */
+/* 簽名鎖定：簽完按「鎖定」，之後在簽名欄上滑動只會捲動頁面、不會畫到；按「解鎖」才能清除或重簽。
+   鎖定狀態存在 state（例：sig_a_lock），跟著查核紀錄儲存與同步 */
 function Sig(wrap){
-  const k=wrap.dataset.k,c=wrap.querySelector('canvas'),img=wrap.querySelector('img');
+  const k=wrap.dataset.k,c=wrap.querySelector('canvas'),img=wrap.querySelector('img'),clr=wrap.querySelector('.clr');
+  const LK=k+'_lock';
+  const lck=document.createElement('button');lck.type='button';lck.className='lck';
+  clr.before(lck);
+  const isLocked=()=>!!state[LK]&&!!state[k];
+  function renderLock(){
+    const on=isLocked();
+    wrap.classList.toggle('locked',on);
+    lck.textContent=on?'解鎖':'鎖定';
+    lck.setAttribute('aria-pressed',on?'true':'false');
+  }
+  lck.addEventListener('click',()=>{state[LK]=!isLocked();renderLock();save();});
   let ctx=null,w=0,h=0,drawing=false,penSeen=false,last=null;
   function resize(){
     const r=c.getBoundingClientRect();if(!r.width) return;
@@ -967,6 +989,7 @@ function Sig(wrap){
     const src=state[k];
     wrap.classList.toggle('has',!!src);
     if(src) img.src=src; else img.removeAttribute('src');
+    renderLock();
     if(!ctx) return;
     ctx.clearRect(0,0,w,h);
     if(src){const im=new Image();im.onload=()=>ctx.drawImage(im,0,0,w,h);im.src=src;}
@@ -974,6 +997,7 @@ function Sig(wrap){
   const pos=e=>{const r=c.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top};};
   const lw=e=>e.pointerType==='pen'?0.8+(e.pressure||0.5)*3:2.2;
   c.addEventListener('pointerdown',e=>{
+    if(isLocked()) return;                              // 鎖定中：讓手指正常捲動頁面
     if(e.pointerType==='pen') penSeen=true;
     else if(e.pointerType==='touch'&&penSeen) return;   // 已使用 Apple Pencil 時忽略手掌觸控
     if(!ctx) resize();
@@ -989,7 +1013,7 @@ function Sig(wrap){
   });
   const end=()=>{if(!drawing) return;drawing=false;state[k]=c.toDataURL('image/png');img.src=state[k];save();};
   c.addEventListener('pointerup',end);c.addEventListener('pointercancel',end);
-  wrap.querySelector('.clr').addEventListener('click',()=>{state[k]='';load();save();});
+  clr.addEventListener('click',()=>{if(isLocked()) return;state[k]='';state[LK]=false;load();save();});
   return{resize,load};
 }
 
@@ -1178,7 +1202,7 @@ function applyKeys(keys){
   const root=document.getElementById(FORMS[FORM].root),act=document.activeElement;
   let sig=false;
   for(const k of keys){
-    if(SIG_KEYS.includes(k)) sig=true;
+    if(SIG_KEYS.some(s=>k===s||k===s+'_lock')) sig=true;
     root.querySelectorAll(`input[data-k="${CSS.escape(k)}"]`).forEach(el=>{if(el!==act){el.value=state[k]||'';fitInput(el);}});
     root.querySelectorAll(`.ed[data-k="${CSS.escape(k)}"]`).forEach(el=>{if(el!==act) el.textContent=state[k]||'';});
   }
