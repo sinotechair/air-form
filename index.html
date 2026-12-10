@@ -267,6 +267,18 @@ body.pdfmode #formC table.c-p2 input.f.fill{padding-top:4px}
 .bar .bbtns{display:flex;gap:6px;flex-wrap:wrap}
 .list{max-height:460px}
 .dlg p{max-height:60vh;overflow:auto}
+/* 最近刪除 */
+.trash{margin-top:10px;border:1px dashed #c9d0d8;border-radius:8px;padding:6px 10px;background:#fafbfc}
+.cloud .trash>summary{cursor:pointer;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;padding:4px 0;background:none;box-shadow:none;border-radius:0;list-style:none}
+.cloud .trash>summary::before{content:none}
+.trash>summary .tt{font-weight:600;color:#56616d}
+.trash>summary .tt::before{content:"▸ "}
+.trash[open]>summary .tt::before{content:"▾ "}
+.trash>summary .sub{font-size:12px;color:#8a949e}
+.trash .row .t{color:#56616d}
+.trash .list{max-height:300px}
+.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:45;display:flex;gap:14px;align-items:center;background:#1d2733;color:#fff;padding:10px 12px 10px 16px;border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.3);font-family:-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;font-size:15px;max-width:92vw}
+.toast button{flex:none;white-space:nowrap;font:inherit;border:0;border-radius:8px;padding:8px 16px;background:#facc15;color:#1d2733;font-weight:600;cursor:pointer}
 .upd{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:40;display:flex;gap:12px;align-items:center;background:#1d2733;color:#fff;padding:10px 12px 10px 16px;border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.3);font-family:-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;font-size:15px}
 .upd button{font:inherit;border:0;border-radius:8px;padding:8px 14px;background:#3b82f6;color:#fff;cursor:pointer}
 
@@ -371,6 +383,11 @@ body.pdfmode .ed:focus,body.pdfmode input:focus{background:none}
       <div class="bar"><label class="all"><input type="checkbox" id="formAll"> 全選</label><span class="bbtns"><button type="button" id="btnBatchPdf">批次產出 PDF</button><button type="button" class="del" id="btnBatchDel">批次刪除</button></span></div>
       <div class="note" id="formsNote">讀取中…</div>
       <div class="list" id="formList"></div>
+      <details class="trash" id="secTrash" hidden>
+        <summary><span class="tt">最近刪除</span><span class="cnt" id="trashCnt"></span><span class="sub">刪除的紀錄保留 30 天，可以復原；30 天後自動永久刪除</span></summary>
+        <div class="bar"><label class="all"><input type="checkbox" id="trashAll"> 全選</label><span class="bbtns"><button type="button" id="btnRestore">復原</button><button type="button" class="del" id="btnPurge">永久刪除</button></span></div>
+        <div class="list" id="trashList"></div>
+      </details>
     </details>
     <details class="card sec" id="secPdfs" open>
       <summary class="ch"><h3>PDF 檔案</h3><span class="cnt" id="pdfsCnt"></span><span class="sub">按「產出 PDF」存在這台 iPad；按「上傳」傳到 Google Drive</span></summary>
@@ -1089,9 +1106,94 @@ async function delBlob(id){if(id) try{await dbDel('blobs',id);}catch(e){}}
 async function patchForm(id,fn){const r=await dbGet('forms',id);if(!r) return null;const o=fn(r);if(o!==false) await dbPut('forms',id,r);return r;}
 
 async function reloadLists(){
-  forms=(await dbAll('forms')).sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0));
+  const all=(await dbAll('forms')).sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0));
+  forms=all.filter(f=>!isDel(f));
+  trashed=all.filter(isDel).sort((a,b)=>(b.del||0)-(a.del||0));
   pdfs=(await dbAll('pdfs')).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
-  renderForms();renderPdfs();
+  renderForms();renderPdfs();renderTrash();
+}
+/* ---------- 最近刪除：刪除的紀錄先標記為已刪除（保留 30 天可復原），30 天後才永久刪除 ----------
+   rec.del＝刪除時間（0＝未刪除）、rec.delTs＝刪除／復原狀態最後變更的時間（同步時較新的為準）。
+   刪除之後別台 iPad 又修改了內容（欄位時間比刪除時間新）：視為復原，避免別台填的內容不見。 */
+const TRASH_DAYS=30,DAY=86400000;
+var trashed=[];
+const selTrash=new Set();
+const lastEdit=r=>Math.max(0,...Object.values(tsOf(r)).map(Number).filter(Boolean));
+const isDel=r=>!!(r&&r.del)&&r.del>=lastEdit(r);
+async function softDelete(ids){
+  const now=Date.now(),done=[];
+  for(const id of ids){
+    const r=await patchForm(id,x=>{x.del=now;x.delTs=now;x.delBy=myId;x.updatedAt=now;x.updatedBy=myId;});
+    if(!r) continue;
+    done.push(r);selForm.delete(id);
+    if(cur.id===id&&formOf(r.form)===FORM){cur=newCur();saveCur();setBase(FORM,null);dirty=true;dirtyBy[FORM]=true;}
+  }
+  await reloadLists();renderCurLabel();autoSync();
+  return done;
+}
+async function restoreRecs(ids){
+  const now=Date.now();let n=0;
+  for(const id of ids){
+    const r=await patchForm(id,x=>{if(!x.del) return false;x.del=0;x.delTs=now;x.delBy='';x.updatedAt=now;x.updatedBy=myId;});
+    if(!r||r.del) continue;
+    n++;selTrash.delete(id);
+    /* 剛刪除的正是畫面上的這筆：接回來，繼續編輯 */
+    if(!cur.id&&formOf(r.form)===FORM&&(state.cno||'')===(r.cno||'')&&(state.fname||'')===(r.fname||'')){
+      cur={id:r.id,sigs:{},createdAt:r.createdAt||null,createdBy:r.createdBy||null};saveCur();
+      const rs=r.state||{};setBase(FORM,r.id,clone(rs));
+      dirty=keysOf(state,rs).some(k=>!jeq(state[k],rs[k]));dirtyBy[FORM]=dirty;
+      if(dirty) onLocalEdit();
+    }
+  }
+  await reloadLists();renderCurLabel();autoSync();
+  setStatus(`已復原 ${n} 筆紀錄`);
+  return n;
+}
+/* 永久刪除：本機刪除，Drive 上的紀錄檔移到垃圾桶（其他 iPad 同步時也會刪除） */
+async function purgeRecs(ids){
+  for(const id of ids){
+    const r=await dbGet('forms',id);if(!r) continue;
+    await dbDel('forms',id);selTrash.delete(id);
+    if(r.driveId) queueRemoteDelete(r.driveId);
+  }
+}
+async function purgeOld(){
+  const old=trashed.filter(r=>Date.now()-(r.del||0)>TRASH_DAYS*DAY).map(r=>r.id);
+  if(!old.length) return;
+  await purgeRecs(old);await reloadLists();autoSync();
+}
+function renderTrash(){
+  const sec=document.getElementById('secTrash');if(!sec) return;
+  for(const id of [...selTrash]) if(!trashed.find(f=>f.id===id)) selTrash.delete(id);
+  sec.hidden=!trashed.length;
+  const n=selTrash.size;
+  document.getElementById('trashCnt').textContent=trashed.length?`${trashed.length} 筆`+(n?`，已選 ${n}`:''):'';
+  document.getElementById('btnRestore').textContent=n?`復原（${n}）`:'復原';
+  document.getElementById('btnPurge').textContent=n?`永久刪除（${n}）`:'永久刪除';
+  document.getElementById('trashAll').checked=trashed.length>0&&trashed.every(f=>selTrash.has(f.id));
+  document.getElementById('trashList').innerHTML=trashed.map(f=>{
+    const fm=formOf(f.form),left=Math.max(1,Math.ceil(((f.del||0)+TRASH_DAYS*DAY-Date.now())/DAY));
+    return `<div class="row"><input type="checkbox" data-tsel="${esc(f.id)}"${selTrash.has(f.id)?' checked':''} aria-label="選取"><div class="main"><div class="t">${esc(recNm(f))}<span class="tag ${fm==='emis'?'fe':fm==='sef'?'fs':'fa'}">${esc(FORMS[fm].label)}</span></div>
+    <div class="m">刪除於 ${esc(fmtTime(f.del))}${f.delBy?' · '+esc(f.delBy):''} · 還剩 ${left} 天</div></div>
+    <div class="acts"><button type="button" class="pri" data-act="restore" data-id="${esc(f.id)}">復原</button><button type="button" class="del" data-act="purge" data-id="${esc(f.id)}">永久刪除</button></div></div>`;
+  }).join('');
+}
+async function askPurge(ids){
+  const recs=trashed.filter(f=>ids.includes(f.id));
+  if(!recs.length){info('請先勾選「最近刪除」裡的紀錄。');return;}
+  if(!(await choose(`要永久刪除以下 ${recs.length} 筆紀錄嗎？\n${listNames(recs.map(recNm))}\n\n永久刪除後無法復原，其他 iPad 同步時也會一併刪除（已產出的 PDF 不受影響）。`,
+    [{v:false,label:'取消'},{v:true,label:`永久刪除 ${recs.length} 筆`,cls:'danger'}]))) return;
+  await purgeRecs(recs.map(r=>r.id));await reloadLists();autoSync();
+  setStatus(`已永久刪除 ${recs.length} 筆紀錄`);
+}
+/* 刪除後畫面下方顯示「復原」按鈕 10 秒 */
+let toastTimer=null;
+function undoToast(msg,ids){
+  let el=document.getElementById('undoToast');
+  if(!el){el=document.createElement('div');el.id='undoToast';el.className='toast noprint';el.innerHTML='<span></span><button type="button">復原</button>';document.body.appendChild(el);}
+  el.querySelector('span').textContent=msg;el.hidden=false;
+  el.querySelector('button').onclick=()=>{el.hidden=true;clearTimeout(toastTimer);restoreRecs(ids);};
+  clearTimeout(toastTimer);toastTimer=setTimeout(()=>{el.hidden=true;},10000);
 }
 const driveOn=()=>!!CFG.googleClientId;
 const needsSync=r=>!r.driveId||(r.updatedAt||0)>(r.syncedAt||0);
@@ -1099,6 +1201,9 @@ const needsSync=r=>!r.driveId||(r.updatedAt||0)>(r.syncedAt||0);
 function renderCurLabel(){
   const el=document.getElementById('curLabel');if(!el) return;
   const nm=state.fname||state.cno||'未命名',fl=`【${FORMS[FORM].label}】`;
+  if(cur.id&&trashed&&trashed.some(f=>f.id===cur.id)){
+    el.textContent=`${fl}${nm}：這筆紀錄已被刪除（在「最近刪除」），繼續修改會自動復原`;el.className='cur dirty';return;
+  }
   if(cur.id){
     const r=forms.find(f=>f.id===cur.id);
     const sync=driveOn()&&r&&needsSync(r)?'，尚未同步到 Drive':'';
@@ -1190,11 +1295,15 @@ function mergeRec(a,b){
     ts[k]=Math.max(x,y);
   }
   const first=(a.createdAt||Infinity)<=(b.createdAt||Infinity)?a:b,last=(a.updatedAt||0)>=(b.updatedAt||0)?a:b;
+  /* 刪除／復原狀態：較新的變更為準 */
+  const da=a.delTs||0,dbt=b.delTs||0,dw=dbt>da||(dbt===da&&(b.del||0)>(a.del||0))?b:a;
   return Object.assign({},a,{id:a.id||b.id,form:a.form||b.form,state:s,ts},recMeta(s,a.form||b.form),
-    {createdAt:first.createdAt||last.createdAt,createdBy:first.createdBy||last.createdBy,updatedAt:last.updatedAt||0,updatedBy:last.updatedBy||''});
+    {createdAt:first.createdAt||last.createdAt,createdBy:first.createdBy||last.createdBy,updatedAt:last.updatedAt||0,updatedBy:last.updatedBy||'',
+     del:dw.del||0,delTs:Math.max(da,dbt),delBy:dw.delBy||''});
 }
 function sameData(a,b){
   const ta=tsOf(a),tb=tsOf(b),sa=a.state||{},sb=b.state||{};
+  if((a.del||0)!==(b.del||0)||(a.delTs||0)!==(b.delTs||0)) return false;
   return keysOf(sa,sb,ta,tb).every(k=>jeq(sa[k],sb[k])&&(ta[k]||0)===(tb[k]||0));
 }
 /* 別台 iPad 改的欄位放進畫面：這台還沒存的修改保留，正在輸入的欄位不動 */
@@ -1303,14 +1412,11 @@ function pendingDeletes(){try{const a=JSON.parse(lsGet('apcf-pending-del','[]'))
 function queueRemoteDelete(fileId){const a=pendingDeletes();if(!a.includes(fileId)) a.push(fileId);lsSet('apcf-pending-del',JSON.stringify(a));}
 async function deleteRecord(id){
   const f=forms.find(x=>x.id===id);
-  if(!(await ask(`確定刪除查核紀錄「${(f&&(f.fname||f.cno))||'未命名'}」？刪除後無法復原（已產出的 PDF 不受影響）。`+(driveOn()?'\n\n其他 iPad 下次同步時也會一併刪除。':''),'刪除'))) return;
+  if(!(await ask(`確定刪除查核紀錄「${(f&&(f.fname||f.cno))||'未命名'}」？\n\n刪除後會移到「最近刪除」，${TRASH_DAYS} 天內可以復原（已產出的 PDF 不受影響）。`+(driveOn()?'其他 iPad 同步後也會移到「最近刪除」。':''),'刪除'))) return;
   try{
-    await dbDel('forms',id);
-    if(f&&f.driveId) queueRemoteDelete(f.driveId);
-    if(cur.id===id){cur=newCur();saveCur();setBase(FORM,null);dirty=true;dirtyBy[FORM]=true;}
-    await reloadLists();renderCurLabel();
-    setStatus('已刪除紀錄');
-    autoSync();
+    const done=await softDelete([id]);
+    setStatus('已刪除紀錄（可在「最近刪除」復原）');
+    if(done.length) undoToast(`已刪除「${recNm(done[0])}」`,[id]);
   }catch(e){info('刪除失敗：'+errMsg(e));}
 }
 /* 同一份查核紀錄（或同檔名）已經有 PDF 時，先問要覆蓋還是另存新檔 */
@@ -1699,20 +1805,14 @@ async function batchDelete(ids){
     +(stale.length?`\n\n以下 ${stale.length} 筆在 PDF 上傳後又修改過，PDF 不是最新內容，已保留：\n${listNames(stale)}`:'');
   if(!okRecs.length){info(`沒有可以刪除的紀錄。`+keepTxt+'\n\n請先產出 PDF 並上傳到這個路徑，再刪除紀錄。');return;}
   const go=await choose(`以下 ${okRecs.length} 筆已確認 PDF 在 Google Drive「${path}」，可以刪除：\n${listNames(okRecs.map(recNm))}`+keepTxt
-    +`\n\n刪除後無法復原，其他 iPad 同步時也會一併刪除（已上傳的 PDF 不受影響）。`,
+    +`\n\n刪除後會移到「最近刪除」，${TRASH_DAYS} 天內可以復原；其他 iPad 同步後也會移到「最近刪除」（已上傳的 PDF 不受影響）。`,
     [{v:false,label:'取消'},{v:true,label:`刪除 ${okRecs.length} 筆`,cls:'danger'}]);
   if(!go) return;
-  try{
-    for(const r of okRecs){
-      await dbDel('forms',r.id);
-      if(r.driveId) queueRemoteDelete(r.driveId);
-      selForm.delete(r.id);
-      if(cur.id===r.id&&formOf(r.form)===FORM){cur=newCur();saveCur();setBase(FORM,null);dirty=true;dirtyBy[FORM]=true;}
-    }
-  }catch(e){info('刪除失敗：'+errMsg(e));}
-  await reloadLists();renderCurLabel();
-  setStatus(`已刪除 ${okRecs.length} 筆紀錄`+(missing.length+stale.length?`，保留 ${missing.length+stale.length} 筆`:''));
-  autoSync();
+  let done=[];
+  try{done=await softDelete(okRecs.map(r=>r.id));}
+  catch(e){info('刪除失敗：'+errMsg(e));await reloadLists();renderCurLabel();}
+  setStatus(`已刪除 ${done.length} 筆紀錄`+(missing.length+stale.length?`，保留 ${missing.length+stale.length} 筆`:''));
+  if(done.length) undoToast(`已刪除 ${done.length} 筆紀錄`,done.map(r=>r.id));
 }
 
 /* ---------- 查核紀錄同步：Drive 上的「紀錄資料夾」每筆紀錄一個 JSON 檔 ---------- */
@@ -1804,6 +1904,7 @@ async function syncRecords(manual,quiet){
     lsSet('apcf-last-sync',String(Date.now()));
   }catch(e){failed=e;}
   finally{syncing=false;gMsg='';await reloadLists();renderCurLabel();renderG();}
+  if(!failed) await purgeOld();
   if(failed){
     if(failed.message===NEED_AUTH){if(manual) gSignIn({action:'sync'});else setStatus('Google Drive 連線已過期，請按「連接 Google Drive」');}
     else if(manual) info('同步失敗：'+errMsg(failed));
@@ -1861,6 +1962,22 @@ document.getElementById('formList').addEventListener('click',e=>{
   if(b.dataset.act==='open') openRecord(b.dataset.id);
   else if(b.dataset.act==='del') deleteRecord(b.dataset.id);
 });
+document.getElementById('trashList').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-act]');if(!b) return;
+  if(b.dataset.act==='restore') restoreRecs([b.dataset.id]);
+  else if(b.dataset.act==='purge') askPurge([b.dataset.id]);
+});
+document.getElementById('trashList').addEventListener('change',e=>{
+  const c=e.target.closest('input[data-tsel]');if(!c) return;
+  if(c.checked) selTrash.add(c.dataset.tsel); else selTrash.delete(c.dataset.tsel);
+  renderTrash();
+});
+document.getElementById('trashAll').addEventListener('change',e=>{
+  if(e.target.checked) trashed.forEach(f=>selTrash.add(f.id)); else selTrash.clear();
+  renderTrash();
+});
+document.getElementById('btnRestore').addEventListener('click',()=>{if(!selTrash.size){info('請先勾選要復原的紀錄。');return;}restoreRecs([...selTrash]);});
+document.getElementById('btnPurge').addEventListener('click',()=>askPurge([...selTrash]));
 document.getElementById('pdfList').addEventListener('click',e=>{
   const b=e.target.closest('button[data-act]');if(!b) return;
   const p=pdfs.find(x=>x.id===b.dataset.id);if(!p) return;
@@ -1886,7 +2003,7 @@ async function initApp(){
   const oa=takeOAuthResult();
   document.getElementById('devName').value=lsGet('apcf-device','');
   try{if(navigator.storage&&navigator.storage.persist) navigator.storage.persist();}catch(e){}
-  try{await reloadLists();setNote('formsNote','');setNote('pdfsNote','');await refreshOpenFromDb();}
+  try{await reloadLists();setNote('formsNote','');setNote('pdfsNote','');await purgeOld();await refreshOpenFromDb();}
   catch(e){setNote('formsNote',errMsg(e));setNote('pdfsNote',errMsg(e));}
   renderCurLabel();renderG();
   if(oa&&oa.error){info('Google Drive 連接失敗：'+oa.error);return;}
