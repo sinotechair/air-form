@@ -376,7 +376,7 @@ body.pdfmode .ed:focus,body.pdfmode input:focus{background:none}
     <button type="button" id="btnG">連接 Google Drive</button>
     <button type="button" id="btnSync" hidden>立即同步</button>
     <label class="dev">這台 iPad 的名稱<input id="devName" type="text" placeholder="例如：iPad-1" autocomplete="off"></label>
-    <span class="ver">App 版本：v11</span>
+    <span class="ver">App 版本：v12</span>
   </div>
   <div class="cgrid">
     <details class="card sec" id="secForms" open>
@@ -395,7 +395,7 @@ body.pdfmode .ed:focus,body.pdfmode input:focus{background:none}
       <summary class="ch"><h3>PDF 檔案</h3><span class="cnt" id="pdfsCnt"></span><span class="sub">按「產出 PDF」存在這台 iPad；按「上傳」傳到 Google Drive</span></summary>
       <label class="pl"><span>上傳到 Google Drive 的路徑</span><input id="drivePath" type="text" placeholder="例如：空污費查核/2026Q4" autocomplete="off"></label>
       <input class="srch" id="pdfSearch" type="search" placeholder="搜尋檔名、場所名稱、管制編號或日期（例如 1151207）">
-      <div class="bar"><label class="all"><input type="checkbox" id="pdfAll"> 全選</label><button type="button" id="btnBatch">批次上傳</button></div>
+      <div class="bar"><label class="all"><input type="checkbox" id="pdfAll"> 全選</label><span class="bbtns"><button type="button" id="btnBatch">批次上傳</button><button type="button" class="del" id="btnPdfDel">批次刪除</button></span></div>
       <div class="note" id="pdfsNote">讀取中…</div>
       <div class="list" id="pdfList"></div>
     </details>
@@ -1268,6 +1268,7 @@ function renderPdfs(){
   const box=document.getElementById('pdfList');
   for(const id of [...selPdf]) if(!pdfs.find(p=>p.id===id)) selPdf.delete(id);
   document.getElementById('btnBatch').textContent=selPdf.size?`批次上傳（${selPdf.size}）`:'批次上傳';
+  document.getElementById('btnPdfDel').textContent=selPdf.size?`批次刪除（${selPdf.size}）`:'批次刪除';
   document.getElementById('pdfsCnt').textContent=pdfs.length?`${pdfs.length} 份`+(selPdf.size?`，已選 ${selPdf.size}`:''):'';
   const vis=visiblePdfs();
   document.getElementById('pdfAll').checked=vis.length>0&&vis.every(p=>selPdf.has(p.id));
@@ -1543,6 +1544,32 @@ async function deletePdf(p){
     await dbDel('pdfs',p.id);
     selPdf.delete(p.id);await reloadLists();setStatus('已刪除 PDF');
   }catch(e){info('刪除失敗：'+errMsg(e));}
+}
+/* 批次刪除 PDF（只刪這台 iPad 上的檔案，Google Drive 上的不受影響）；還沒上傳的另外提醒 */
+async function batchDeletePdfs(list){
+  if(!list.length){info('請先勾選要刪除的 PDF。');return;}
+  const notUp=list.filter(p=>!(p.drive&&p.drive.at));
+  let del=list;
+  if(!notUp.length){
+    if(!(await ask(`確定刪除 ${list.length} 份 PDF？\n\n只刪除這台 iPad 上的檔案，Google Drive 上已上傳的不受影響。刪除後無法復原。`,`刪除 ${list.length} 份`))) return;
+  }else{
+    const opts=[{v:null,label:'取消'}];
+    if(notUp.length<list.length) opts.push({v:'up',label:`只刪已上傳的 ${list.length-notUp.length} 份`});
+    opts.push({v:'all',label:`全部刪除 ${list.length} 份`,cls:'danger'});
+    const v=await choose(`勾選的 ${list.length} 份中，有 ${notUp.length} 份還沒上傳到 Google Drive，刪除後就沒有了：\n${listNames(notUp.map(p=>p.filename||'查核表.pdf'))}\n\n要怎麼處理？`,opts);
+    if(!v) return;
+    if(v==='up') del=list.filter(p=>p.drive&&p.drive.at);
+  }
+  busy('正在刪除 PDF…');
+  let ok=0;const fails=[];
+  try{
+    for(const p of del){
+      try{await delBlob(p.blobId);await dbDel('pdfs',p.id);selPdf.delete(p.id);ok++;}
+      catch(e){fails.push((p.filename||'查核表.pdf')+'：'+errMsg(e));}
+    }
+  }finally{busy('');await reloadLists();}
+  if(fails.length) info(`已刪除 ${ok} 份，失敗 ${fails.length} 份：\n`+fails.join('\n'));
+  else setStatus(`已刪除 ${ok} 份 PDF`);
 }
 
 /* ---------- Google 登入（OAuth，整頁轉址，iPad 主畫面 App 最穩定）---------- */
@@ -2029,6 +2056,7 @@ document.getElementById('pdfAll').addEventListener('change',e=>{
 });
 document.getElementById('pdfSearch').addEventListener('input',renderPdfs);
 document.getElementById('btnBatch').addEventListener('click',()=>uploadToDrive(pdfs.filter(p=>selPdf.has(p.id))));
+document.getElementById('btnPdfDel').addEventListener('click',()=>batchDeletePdfs(pdfs.filter(p=>selPdf.has(p.id))));
 
 async function initApp(){
   const oa=takeOAuthResult();
