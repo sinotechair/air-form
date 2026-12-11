@@ -253,6 +253,7 @@ body.pdfmode #formC table.c-p2 input.f.fill{padding-top:4px}
 .gbar .gst{flex:1 1 260px;font-size:14px;color:#56616d}
 .gbar .gst.on{color:#166534}
 .gbar .dev{display:flex;align-items:center;gap:6px;font-size:13px;color:#56616d}
+.gbar .ver{font-size:12px;color:#8a949e}
 .gbar .dev input{font:inherit;font-size:16px;width:8.5em;padding:6px 8px;border:1px solid #c9d0d8;border-radius:7px}
 .tag.wait{background:#fef3c7;color:#92400e}
 /* 查核紀錄、PDF 檔案：可展開／收合 */
@@ -375,6 +376,7 @@ body.pdfmode .ed:focus,body.pdfmode input:focus{background:none}
     <button type="button" id="btnG">連接 Google Drive</button>
     <button type="button" id="btnSync" hidden>立即同步</button>
     <label class="dev">這台 iPad 的名稱<input id="devName" type="text" placeholder="例如：iPad-1" autocomplete="off"></label>
+    <span class="ver">App 版本：v11</span>
   </div>
   <div class="cgrid">
     <details class="card sec" id="secForms" open>
@@ -948,6 +950,21 @@ function migratePeriod(){
     delete state[p];
   }
 }
+/* 統計資料（給「查核表單統計」試算表用）：空污費表、排放量表才有。
+   v 版本、f 表單、id 紀錄、c 管制編號、n 名稱、d 查核日期、p 查核區間[起年,起季,迄年,迄季]、r 總結、
+   s 查核項目摘錄（1 SN、2 V、3 P）、e 錯誤項目編號、m 排放量查核項目一～三、t 產出時間 */
+const STAT_TAG='APCFSTAT1:';
+let lastPdfStat=null;   // 最近一次產出 PDF 時寫進去的統計資料（PWA 上傳到 Drive 時沿用同一份）
+function statOf(s,form){
+  if(form!=='apcf'&&form!=='emis') return null;
+  const p=form==='emis'?'m_year':'season',tx=x=>String(x==null?'':x).trim();
+  const o={v:1,f:form,id:(typeof cur!=='undefined'&&cur&&cur.id)||'',c:tx(s.cno),n:tx(s.fname),d:[s.dy,s.dm,s.dd].map(tx).join('/'),
+    p:['_y1','_q1','_y2','_q2'].map(k=>tx(s[p+k])),r:tx(s.summary),t:Date.now()};
+  if(form==='apcf'){o.s=[1,2,3].filter(n=>s['sel_'+n]);o.e=[];for(let j=1;j<=15;j++) if(s['err_'+j]) o.e.push(j);}
+  else o.m=[0,1,2].map(i=>tx(s['m_r'+i]));
+  return o;
+}
+const statB64=o=>btoa(unescape(encodeURIComponent(JSON.stringify(o))));
 function periodText(s,p){
   const v=k=>s[p+k]||'';
   if(!['_y1','_q1','_y2','_q2'].some(k=>v(k))) return s[p]||'';
@@ -1257,7 +1274,7 @@ function renderPdfs(){
   if(!pdfs.length){box.innerHTML='<div class="empty">還沒有 PDF。按上方「產出 PDF」後會存到這裡。</div>';return;}
   if(!vis.length){box.innerHTML='<div class="empty">找不到符合的 PDF</div>';return;}
   box.innerHTML=vis.map(p=>{
-    const up=(p.drive&&p.drive.at?`<span class="tag ok">已上傳 ${esc(fmtTime(p.drive.at))}</span>`:'<span class="tag">未上傳</span>')+(p.replacedAt?`<span class="tag">已覆蓋 ${esc(fmtTime(p.replacedAt))}</span>`:'');
+    const up=(p.drive&&p.drive.at?`<span class="tag ok">已上傳 ${esc(fmtTime(p.drive.at))}</span>`:'<span class="tag">未上傳</span>')+(p.replacedAt?`<span class="tag">已覆蓋 ${esc(fmtTime(p.replacedAt))}</span>`:'')+(needStat(p)?'<span class="tag wait" title="新版之前產出，統計試算表讀不到；請重新產出">無統計資料</span>':'');
     return `<div class="row"><input type="checkbox" data-sel="${esc(p.id)}"${selPdf.has(p.id)?' checked':''} aria-label="選取"><div class="main"><div class="t">${esc(p.filename||'查核表.pdf')}${up}</div>
     <div class="m">${esc(fmtTime(p.createdAt))}${p.sizeBytes?' · '+(p.sizeBytes<1048576?Math.max(1,Math.round(p.sizeBytes/1024))+' KB':(p.sizeBytes/1048576).toFixed(1)+' MB'):''}${p.createdBy?' · '+esc(p.createdBy):''}${p.drive&&p.drive.path?' · '+esc(p.drive.path):''}</div></div>
     <div class="acts"><button type="button" data-act="pv" data-id="${esc(p.id)}">預覽</button><button type="button" data-act="dl" data-id="${esc(p.id)}">${IS_IOS?'分享／存檔':'下載'}</button><button type="button" class="pri" data-act="up" data-id="${esc(p.id)}">上傳</button><button type="button" class="del" data-act="pdel" data-id="${esc(p.id)}">刪除</button></div></div>`;
@@ -1446,7 +1463,10 @@ async function storePdf(blob,name,plan){
   busy('正在儲存 PDF…');
   const bid=await putBlob(blob);
   const now=Date.now();
-  const base={blobId:bid,formId:fid||null,form:FORM,cno:state.cno||'',fname:state.fname||'',sizeBytes:blob.size,createdAt:now,createdBy:myId,drive:null};
+  /* 統計資料沿用產 PDF 時寫進去的那份；新紀錄產 PDF 時還沒有 id，這裡補上（試算表用 id 判斷是不是同一份紀錄重新產出） */
+  const stat=lastPdfStat||statOf(state,FORM);
+  if(stat&&!stat.id&&fid) stat.id=fid;
+  const base={blobId:bid,formId:fid||null,form:FORM,cno:state.cno||'',fname:state.fname||'',sizeBytes:blob.size,createdAt:now,createdBy:myId,drive:null,stat};
   const old=plan&&plan.mode==='over'?pdfs.find(p=>p.id===plan.old.id):null;
   if(old){
     const oldDrive=old.drive&&old.drive.fileId?{fileId:old.drive.fileId,path:old.drive.path||''}:(old.oldDrive||null);
@@ -1640,6 +1660,15 @@ async function ensureFolder(path,noCreate){
   return parent;
 }
 
+/* 統計資料寫進 Drive 檔案屬性（公開屬性，試算表的 Apps Script 讀得到）；每個屬性上限 124 bytes，切段存 */
+function statProps(p){
+  if(!p.stat) return {};
+  const b=statB64(p.stat),props={apcfstat:'1'};
+  for(let i=0,n=0;i<b.length;i+=100,n++) props['apcfstat'+n]=b.slice(i,i+100);
+  return {properties:props};
+}
+/* 空污費表、排放量表但沒有統計資料（新版之前產出的 PDF） */
+const needStat=p=>!p.stat&&['apcf','emis'].includes(formOf(p.form));
 /* ---------- PDF 上傳 ---------- */
 let uploading=false;
 async function uploadToDrive(list){
@@ -1653,7 +1682,7 @@ async function uploadToDrive(list){
   if(again.length&&!(await ask(`有 ${again.length} 份 PDF 之前已上傳過。再上傳會取代 Google Drive 上的舊檔（舊檔移到垃圾桶）。要繼續嗎？`,'取代舊檔'))) return;
   if(!gToken()){gSignIn({action:'upload',ids:list.map(p=>p.id)});return;}
   uploading=true;
-  let ok=0,needAuth=null;const fails=[],trashFails=[];
+  let ok=0,needAuth=null;const fails=[],trashFails=[],noStat=[];
   try{
     busy('正在準備 Google Drive 資料夾…');
     let folderId;
@@ -1666,8 +1695,9 @@ async function uploadToDrive(list){
         const name=p.filename||'查核表.pdf';
         /* 同資料夾裡同檔名的舊檔（可能是別台 iPad 上傳的），上傳成功後移到垃圾桶，只留最新的一份 */
         const same=await dList(`name = ${qStr(name)} and ${qStr(folderId)} in parents and trashed = false`,'id');
-        const fileId=(await dUpload({name,mimeType:'application/pdf',parents:[folderId]},await getBlob(p.blobId))).id;
+        const fileId=(await dUpload(Object.assign({name,mimeType:'application/pdf',parents:[folderId]},statProps(p)),await getBlob(p.blobId))).id;
         ok++;
+        if(needStat(p)) noStat.push(name);
         const olds=[...new Set([...same.map(f=>f.id),p.drive&&p.drive.fileId,p.oldDrive&&p.oldDrive.fileId].filter(x=>x&&x!==fileId))];
         let left=null;
         for(const oid of olds){
@@ -1691,7 +1721,8 @@ async function uploadToDrive(list){
     if(await ask('Google Drive 的連線已過期（每次約 1 小時），需要重新連接才能繼續上傳。要現在重新連接嗎？','重新連接')) gSignIn({action:'upload',ids:needAuth.map(p=>p.id)});
     return;
   }
-  const tnote=trashFails.length?`\n\n以下檔案在 Drive 上有同名舊檔，但不是這個 App 上傳的，無法自動移到垃圾桶，請自行刪除：\n`+trashFails.join('\n'):'';
+  const tnote=(trashFails.length?`\n\n以下檔案在 Drive 上有同名舊檔，但不是這個 App 上傳的，無法自動移到垃圾桶，請自行刪除：\n`+trashFails.join('\n'):'')
+    +(noStat.length?`\n\n以下 ${noStat.length} 份是舊版 App 產出的 PDF，沒有附帶統計資料，「查核表單統計」試算表讀不到。需要統計的話，請重新產出 PDF（選「覆蓋舊檔」）再上傳：\n`+listNames(noStat):'');
   if(!fails.length){setStatus(`已上傳 ${ok} 份 PDF 到 Google Drive`);info(`已上傳 ${ok} 份 PDF 到 Google Drive「${path}」。`+tnote);}
   else info(`上傳完成 ${ok} 份，失敗 ${fails.length} 份：\n`+fails.join('\n')+tnote);
 }
@@ -2326,6 +2357,9 @@ async function renderPdf(maxScale,note){
       }
       left--;cv.width=cv.height=0;
     }
+    /* 統計資料附在 PDF 檔的屬性裡（畫面不顯示），統計試算表從這裡讀取 */
+    const st=lastPdfStat=statOf(state,FORM);
+    if(st) pdf.setProperties({keywords:STAT_TAG+statB64(st)});
     return pdf.output('blob');
 }
 document.getElementById('btnPdf').addEventListener('click',makePdf);
